@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Lower the dictionary text limit from 32 MiB to 16 MiB, the expanded limit of the location bundle that holds the dictionary, which always refused a larger dictionary first.
 - Move focus to a facet group's fold button when its clear button clears the group and disappears. Focus used to be lost, so Tab started again from the first control.
 - Forget a checklist's keyboard-active option when its option search replaces the rows. It used to be clamped to the new row count while the list returned to its top, so it could sit below the visible rows and Space toggled an option that was not on screen.
 - Validate an embedded language pack on desktop with the dictionary digest the engine keeps, as the browser already does, instead of hashing the whole dataset dictionary again on the worker thread for every pack.

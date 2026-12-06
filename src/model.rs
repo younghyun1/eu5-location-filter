@@ -24,8 +24,14 @@ pub const EU5_GAME_VERSION: &str = "1.4.8";
 pub const EU5_BUILD_ID: u64 = 26_547_371;
 /// Upper bound that prevents hostile blobs from growing startup memory without limit.
 pub const MAX_SYMBOLS: usize = 200_000;
-/// Upper bound for dictionary text in bytes.
-pub const MAX_DICTIONARY_BYTES: usize = 32 * 1024 * 1024;
+/// Upper bound for dictionary text in bytes, and for the string table of a language pack.
+///
+/// The dictionary is stored inside the location bundle, whose expanded envelope is limited to
+/// 16 MiB, so a larger dictionary could never be written or read back; a higher value here
+/// would only let the importer intern text that the bundle write then rejects. A pack's string
+/// table holds the same names and labels in one other language and is bounded the same way.
+/// The committed dictionary is far below this.
+pub const MAX_DICTIONARY_BYTES: usize = 16 * 1024 * 1024;
 /// Upper bound for imported locations.
 pub const MAX_LOCATIONS: usize = 100_000;
 /// Highest gameplay river tier defined by EU5.

@@ -1,11 +1,18 @@
 use std::fs;
 
 use crate::model::{
-    EU5_APP_ID, FORMAT_VERSION, Hierarchy, LocationId, LocationKind, LocationRecord, MapColor,
-    RiverWidthMetadata, StoredDataset, SymbolId,
+    EU5_APP_ID, FORMAT_VERSION, Hierarchy, LocationId, LocationKind, LocationRecord,
+    MAX_DICTIONARY_BYTES, MapColor, RiverWidthMetadata, StoredDataset, SymbolId,
 };
 
-use super::{decode_blob, encode_blob, load_dataset, write_dataset};
+use super::{MAX_SIZE, decode_blob, encode_blob, load_dataset, write_dataset};
+
+#[test]
+fn the_dictionary_limit_is_within_the_bundle_limit() {
+    // The dictionary travels inside the bundle, so a larger limit could never be the one that
+    // rejects a dataset: the envelope would always refuse it first.
+    assert!(u64::try_from(MAX_DICTIONARY_BYTES).is_ok_and(|limit| limit <= MAX_SIZE));
+}
 
 #[test]
 fn blob_round_trip_is_deterministic() {
