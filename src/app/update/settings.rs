@@ -74,6 +74,15 @@ pub(super) fn set_palette(app: &mut App, palette: Palette) {
     sample_palette(app, now);
 }
 
+/// Applies a palette at once, without a fade. The first palette from the host is the state the
+/// application starts in, not a change of it: mixing it in from the built-in dark palette
+/// would draw frames in colours the host page never had.
+pub(super) fn settle_palette(app: &mut App, palette: Palette) {
+    app.appearance.fade = PaletteFade::settled(palette);
+    let now = app.appearance.now;
+    sample_palette(app, now);
+}
+
 /// Sets the effective reduced-motion flag. Animation durations are fixed when an animation is
 /// built, so the drawer animation is rebuilt at its current target and a running palette fade
 /// is settled.

@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Apply the first palette from the host page at once. It used to be mixed in from the built-in dark palette, so a light page drew dark and then half-mixed frames when its first message arrived.
 - Apply a shared link after the language pack of the page language has loaded or failed, not against the English names first. A link with a search in Korean, Japanese or another pack language used to lose its selected location, and the page address was then rewritten without it.
 - Stop requesting a font pack again after it failed for a reason that would repeat, such as an empty or rejected file. In the browser every theme, accent or motion change used to fetch it once more and bring the dismissed notice back; a network failure is still retried.
 - Take the language pack or font notice away once the pack it reported loads on a later attempt; it used to stay until dismissed and went on saying that English names were shown.

@@ -6,13 +6,14 @@ use iced::{Rectangle, Task};
 
 use super::fields::sync_from_filters;
 use super::filters::{filter, rebuild_detail, refresh_results};
-use super::settings::{apply_reduced_motion, set_locale, set_palette};
+use super::settings::{apply_reduced_motion, set_locale, set_palette, settle_palette};
 use crate::app::message::{FilterMessage, HostSnapshot, Message};
 use crate::app::state::{App, Phase};
 use crate::app::view_model::view_state::{ViewSnapshot, decode, encode_into, resolve};
 
 /// Applies drained host values: locale (with language and font pack loads), reduced motion,
-/// palette (as a fade target), connection, and a view state, which is queued in
+/// palette (at once for the first one, as a fade target afterwards), connection, and a view
+/// state, which is queued in
 /// `HostState::pending_view_state` and applied as soon as `apply_pending_view_state` allows.
 ///
 /// The order matches the host script's export order (locale, motion, view state, palette),
@@ -44,7 +45,13 @@ pub(crate) fn apply_host_snapshot(app: &mut App, snapshot: HostSnapshot) -> Task
         tasks.push(filter(app, FilterMessage::Search(text)));
     }
     if let Some(palette) = palette {
-        set_palette(app, palette);
+        // The snapshot that connects the host carries its first palette, which is the starting
+        // state; every later palette is a change of theme and fades.
+        if connected && !app.host.connected {
+            settle_palette(app, palette);
+        } else {
+            set_palette(app, palette);
+        }
     }
     app.host.connected |= connected;
     Task::batch(tasks)

@@ -161,7 +161,7 @@ The browser build receives the tokens from the parent page, resolved from comput
 
 ## Motion
 
-- Palette changes (mode, accent, or any token from the host) interpolate every token from the old to the new palette over `PALETTE_MIX_MS` (90) ms with the site's chrome curve, the cubic Bezier `PALETTE_EASING_BEZIER` ([0.4, 0.0, 0.2, 1.0]), implemented as an `iced::animation::Easing::Custom` function.
+- Palette changes (mode, accent, or any token from the host) interpolate every token from the old to the new palette over `PALETTE_MIX_MS` (90) ms with the site's chrome curve, the cubic Bezier `PALETTE_EASING_BEZIER` ([0.4, 0.0, 0.2, 1.0]), implemented as an `iced::animation::Easing::Custom` function. The first palette the browser build receives from the host is its starting state, not a change, and applies at once.
 - Drawers slide in from their edge and the scrim fades in over `DRAWER_SLIDE_MS` (160) ms with `Easing::EaseOutCubic`; closing reverses the same curve.
 - Nothing else animates: hover and press styles, folding, sorting, menus, dialogs, scrolling and the progress bar change instantly. There is no kinetic scrolling.
 - With reduced motion every duration is zero, so palette changes and drawers snap to their final state. The browser takes the flag from the site's animation switch through the host message; the desktop takes it from the Animations choice, which defaults to on. As on the site, the operating system's reduced-motion preference is not consulted.

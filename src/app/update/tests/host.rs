@@ -81,6 +81,37 @@ fn a_pending_view_state_is_consumed_once_data_is_ready() -> Result<(), AppError>
     Ok(())
 }
 
+#[test]
+fn the_first_host_palette_applies_at_once_and_later_ones_fade() {
+    let mut app = booting();
+    send(
+        &mut app,
+        HostSnapshot {
+            reduced_motion: Some(false),
+            ..first_message(None)
+        },
+    );
+    assert!(app.host.connected);
+    // With motion on, the first palette is still drawn in full and no fade runs.
+    assert!(!app.appearance.reduced_motion);
+    assert_eq!(app.appearance.palette, PALETTE_LIGHT);
+    assert_eq!(app.appearance.fade.target(), PALETTE_LIGHT);
+    assert!(!app.appearance.fade.is_animating(app.appearance.now));
+
+    // A later palette is a theme change: the mix starts from what is on screen.
+    send(
+        &mut app,
+        HostSnapshot {
+            palette: Some(PALETTE_DARK),
+            connected: true,
+            ..HostSnapshot::default()
+        },
+    );
+    assert_eq!(app.appearance.fade.target(), PALETTE_DARK);
+    assert!(app.appearance.fade.is_animating(app.appearance.now));
+    assert_eq!(app.appearance.palette, PALETTE_LIGHT);
+}
+
 /// A ready ko-KR application whose Korean pack is still loading. Both are set directly,
 /// because a locale message would start a real pack load.
 fn awaiting_korean() -> Result<App, AppError> {
