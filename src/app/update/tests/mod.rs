@@ -5,3 +5,4 @@ mod fixture;
 mod host;
 mod load;
 mod panes;
+mod veil;

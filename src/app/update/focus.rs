@@ -1,5 +1,6 @@
-//! Focus moves the runtime does not provide: Tab scoped to an open surface, region targets
-//! for F6, focus of the search field, and the per-target search focus.
+//! Focus moves the runtime does not provide: Tab scoped to an open surface or to the loading
+//! or error card, region targets for F6, focus of the search field, and the per-target search
+//! focus.
 
 use iced::Task;
 use iced::advanced::widget::operate;
@@ -9,7 +10,7 @@ use iced::widget::{Id, operation};
 use crate::app::ids;
 use crate::app::layout::LayoutMode;
 use crate::app::message::Message;
-use crate::app::state::{App, FocusRegion};
+use crate::app::state::{App, FocusRegion, Phase};
 
 /// Regions in F6 order.
 pub(super) const REGIONS: [FocusRegion; 4] = [
@@ -29,21 +30,35 @@ pub(super) enum Target {
     Widget(Id),
 }
 
-/// Whether a menu, dialog or drawer is open, in which case Tab stays inside it.
-pub(super) fn surface_open(app: &App) -> bool {
-    app.overlay.surface.is_some() || app.open_drawer().is_some()
+/// Container keyboard focus is held in, if any. The loading or error veil covers the whole
+/// window, so its card holds focus first; otherwise an open menu, dialog or drawer does.
+fn focus_scope(app: &App) -> Option<Id> {
+    if !matches!(app.phase, Phase::Ready) {
+        Some(ids::VEIL)
+    } else if app.overlay.surface.is_some() || app.open_drawer().is_some() {
+        Some(ids::OPEN_SURFACE)
+    } else {
+        None
+    }
 }
 
-/// Tab or Shift+Tab: next or previous focusable, limited to the container with
-/// `ids::OPEN_SURFACE` while a surface is open, so focus wraps inside it.
+/// Whether a menu, dialog or drawer is open or a veil covers the window, in which case Tab
+/// and F6 stay inside it.
+pub(super) fn surface_open(app: &App) -> bool {
+    focus_scope(app).is_some()
+}
+
+/// Tab or Shift+Tab: next or previous focusable, limited to the container that holds focus
+/// while a surface is open or a veil is shown, so focus wraps inside it. A scope without any
+/// focusable control, such as the loading card, leaves focus where it is.
 pub(super) fn traverse(app: &App, forward: bool) -> Task<Message> {
-    match (surface_open(app), forward) {
-        (true, true) => operate(scope(ids::OPEN_SURFACE, focusable::focus_next::<()>())).discard(),
-        (true, false) => {
-            operate(scope(ids::OPEN_SURFACE, focusable::focus_previous::<()>())).discard()
+    match (focus_scope(app), forward) {
+        (Some(scoped), true) => operate(scope(scoped, focusable::focus_next::<()>())).discard(),
+        (Some(scoped), false) => {
+            operate(scope(scoped, focusable::focus_previous::<()>())).discard()
         }
-        (false, true) => operation::focus_next(),
-        (false, false) => operation::focus_previous(),
+        (None, true) => operation::focus_next(),
+        (None, false) => operation::focus_previous(),
     }
 }
 

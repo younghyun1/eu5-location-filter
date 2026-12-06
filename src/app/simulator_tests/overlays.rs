@@ -3,10 +3,11 @@
 use std::sync::Arc;
 
 use iced::Point;
+use iced::advanced::widget::operation::{focusable, scope};
 use iced_test::simulator::click;
 
 use super::fixture;
-use super::harness::{Harness, WIDE};
+use super::harness::{Harness, Kept, WIDE};
 use super::selectors::has_id;
 use crate::AppError;
 use crate::app::context::Platform;
@@ -114,6 +115,35 @@ fn the_error_veil_blocks_the_interface_beneath_it() -> Result<(), AppError> {
         Ok(())
     })?;
     assert!(messages.is_empty(), "{messages:?}");
+    Ok(())
+}
+
+/// Number of controls Tab can reach while the veil of `harness` is shown.
+fn veil_stops(harness: &Harness) -> Result<Option<usize>, AppError> {
+    let mut kept = Kept::new()?;
+    let count = kept.operate(&harness.app, scope(ids::VEIL, focusable::count()));
+    Ok(count.map(|count| count.total))
+}
+
+#[test]
+fn keyboard_focus_is_scoped_to_the_card_over_the_veil() -> Result<(), AppError> {
+    // The installation directory field, Retry and Rebuild data; nothing beneath the veil.
+    let desktop = failed(Platform::Desktop, missing_file());
+    assert_eq!(veil_stops(&desktop)?, Some(3));
+    let browser = failed(Platform::Browser, AppError::Fetch("status 503".to_owned()));
+    assert_eq!(veil_stops(&browser)?, Some(0));
+    assert_eq!(veil_stops(&unloaded(Platform::Desktop))?, Some(0));
+
+    // Tab over a scope without controls focuses nothing, in or under the card.
+    let loading = unloaded(Platform::Desktop);
+    let mut kept = Kept::new()?;
+    let _ = kept.operate(
+        &loading.app,
+        scope(ids::VEIL, focusable::focus_next::<()>()),
+    );
+    assert_eq!(kept.operate(&loading.app, focusable::find_focused()), None);
+    let all = kept.operate(&loading.app, focusable::count());
+    assert_eq!(all.and_then(|count| count.focused), None);
     Ok(())
 }
 

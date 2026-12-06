@@ -191,7 +191,7 @@ Below `NARROW_BREAKPOINT` (768) the layout is narrow; the threshold matches the 
 
 ## Keyboard
 
-Tab and Shift+Tab move through every control in visual order; an open menu, dialog or drawer keeps focus inside itself until it closes. Buttons, toggles, splitters and menu items activate with Enter or Space. Text fields keep their normal editing keys. A control that appears or disappears (a count badge, a clear button, Show details, the notice bar) never moves keyboard focus from the control that has it to a neighbour.
+Tab and Shift+Tab move through every control in visual order; an open menu, dialog or drawer keeps focus inside itself until it closes. The loading and error cards do the same while their veil covers the window: Tab, Shift+Tab and F6 stay inside the card (the installation directory field, Retry and Rebuild data on desktop; no control while loading or in the browser), and no menu, dialog or drawer opens beneath the veil. Buttons, toggles, splitters and menu items activate with Enter or Space. Text fields keep their normal editing keys. A control that appears or disappears (a count badge, a clear button, Show details, the notice bar) never moves keyboard focus from the control that has it to a neighbour.
 
 Focus order in the wide layout:
 

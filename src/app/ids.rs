@@ -47,6 +47,9 @@ pub(crate) const INSTALL_PATH: Id = Id::new("error.install_path");
 /// Container around the topmost open menu, dialog or drawer. Tab and Shift+Tab are scoped to
 /// it while a surface is open, which keeps keyboard focus inside the surface.
 pub(crate) const OPEN_SURFACE: Id = Id::new("surface.open");
+/// Container around the loading or error card. While the veil covers the window, Tab and
+/// Shift+Tab are scoped to it, so focus cannot reach the controls the veil hides.
+pub(crate) const VEIL: Id = Id::new("surface.veil");
 
 /// Checklist of one facet group.
 #[must_use]

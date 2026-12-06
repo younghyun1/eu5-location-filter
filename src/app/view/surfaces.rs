@@ -20,6 +20,7 @@ use super::body::rail_model;
 use super::plan::{self, Menu, MenuAnchor};
 use crate::app::context::ViewContext;
 use crate::app::i18n::Text;
+use crate::app::ids;
 use crate::app::layout::{Direction, Drawer, PaneLayout};
 use crate::app::message::{Message, OverlayMessage};
 use crate::app::panes::{about, column_menu, detail, filter_rail, overlays, settings};
@@ -217,10 +218,12 @@ fn drawer_content(app: &App, context: ViewContext, drawer: Drawer) -> Element<'_
 }
 
 /// Window-covering veil that centres its card and blocks pointer input to everything beneath.
+/// Its identifier scopes keyboard focus to the card while the veil is shown.
 fn veil<'a>(context: ViewContext, kind: Veil, card: Element<'a, Message>) -> Element<'a, Message> {
     let palette = context.palette;
     opaque(
         container(card)
+            .id(ids::VEIL)
             .center(Length::Fill)
             .style(move |_: &iced::Theme| theme::veil(palette, kind)),
     )

@@ -37,8 +37,8 @@ fn focus_search(app: &mut App) -> Task<Message> {
     focus::focus_search()
 }
 
-/// F6 and Shift+F6: first control of the next or previous shown region. An open surface keeps
-/// focus, as Tab does.
+/// F6 and Shift+F6: first control of the next or previous shown region. An open surface or a
+/// veil over the window keeps focus, as Tab does.
 fn cycle_region(app: &mut App, forward: bool) -> Task<Message> {
     if surface_open(app) {
         return Task::none();
