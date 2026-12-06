@@ -4,7 +4,7 @@ The interface is written with iced 0.14 and follows the cyhdev site's design lan
 
 ## Principles
 
-- Every function of the previous interface stays: global search, result count and build text; a collapsible, resizable filter rail; the virtualized, sortable, resizable result grid with a column menu; the collapsible, resizable detail pane; loading progress, load errors with desktop retry and rebuild, and the About dialog.
+- These functions are part of the interface, and a change must not drop any of them: global search, result count and build text; a collapsible, resizable filter rail; the virtualized, sortable, resizable result grid with a column menu; the collapsible, resizable detail pane; loading progress, load errors with desktop retry and rebuild, and the About dialog.
 - A control's size never comes from its label. Buttons, column headers and menu items have fixed sizes; a label that does not fit is clipped at the control edge and the full text is shown as a tooltip. Changing the language must not move any control. iced 0.14 has no text ellipsis, so text is clipped rather than elided.
 - The grid and every checklist draw only the visible rows. Cell text borrows dataset strings, numbers format into one reused buffer, and no per-row allocation happens outside the visible window. iced's text cache drops entries unused since the previous frame, so drawing only visible cells keeps it bounded.
 - Colours come from 12 host tokens and the mode. Nothing in the interface uses a literal colour except black scrims and shadows, which the site also allows.

@@ -58,6 +58,8 @@ On 2026-12-06, Rust 1.102 nightly, Linux x86-64-v3, and EU5 1.4.8 build `2654737
 
 The query bundle is 1,315,084 compressed bytes (1,315,337 while it was written as a streamed frame); its bitcode payload is 4,786,442 bytes. Before inverse ranks were derived at load, it was 2,232,182 and 7,643,801 bytes. The location bundle is 718,586 bytes. The ten language packs are between 774,553 and 1,436,314 bytes each, 10.3 MB together (16.7 MB while they stored search text and ranks), and the fonts are 4.2 MB together. Decompression and validation of both bundles plus engine restoration, which now builds the ranks, took 129 ms in this run. Query scratch space is two 447-word bitmaps for 28,573 records, plus the result ID vector. All stored indexes and lookup tables are bounded by the immutable dataset. On 2026-12-06 all 545 default tests passed locally (571 with `--features font-tool`), as did the normally ignored timing, regeneration and imported-blob checks.
 
+On 2026-12-06, after the data core and interface changes were merged, 614 default tests passed locally (640 with `--features font-tool`), as did the ignored timing checks and the byte-for-byte regeneration of the committed index and language packs.
+
 ## Interface timings
 
 Run `cargo test --release --lib perf -- --ignored --nocapture --test-threads=1` for timings of the interface phases over the committed bundles, and `EU5_SCREENSHOT_DIR=<empty directory> cargo test --lib screens -- --ignored` to render review screenshots of the real application in several locales and sizes. On 2026-11-24, Rust 1.102 nightly, Linux x86-64-v3, optimized profile, a 1440 by 900 window and the default Land result of 21,041 rows, medians and 95th percentiles over 101 samples were:
