@@ -12,6 +12,7 @@ use crate::app::i18n::{FontPack, Locale};
 use crate::app::ids;
 use crate::app::message::{FilterMessage, LoadMessage, Message, OverlayMessage, PaneMessage};
 use crate::app::state::{Notice, Surface};
+use crate::app::update::update;
 use crate::app::view_model::{FacetId, OptionValue};
 use crate::model::LocationKind;
 
@@ -93,6 +94,38 @@ fn a_fold_button_keeps_its_focus_when_its_group_gains_and_loses_a_selection() ->
         harness.send(Message::Filter(FilterMessage::ClearFacet(facet)));
         let focused = kept.operate(&harness.app, focusable::find_focused());
         assert_eq!(focused, Some(ids::facet_fold(facet)), "{locale:?} cleared");
+    }
+    Ok(())
+}
+
+#[test]
+fn clearing_a_group_returns_focus_from_its_clear_button_to_its_fold_button() -> Result<(), AppError>
+{
+    let facet = FacetId::Continent;
+    for locale in [Locale::EnUs, Locale::Ar] {
+        let mut harness = Harness::with_locale(locale, WIDE)?;
+        let mut kept = Kept::new()?;
+        let value = first_option(&harness, facet)?;
+        harness.send(Message::Filter(FilterMessage::Toggle {
+            facet,
+            value,
+            selected: true,
+        }));
+        let _ = kept.operate(
+            &harness.app,
+            focusable::focus::<()>(ids::facet_clear(facet)),
+        );
+        let focused = kept.operate(&harness.app, focusable::find_focused());
+        assert_eq!(focused, Some(ids::facet_clear(facet)), "{locale:?} before");
+
+        // The clear button publishes this and then disappears with the selection.
+        let task = update(
+            &mut harness.app,
+            Message::Filter(FilterMessage::ClearFacet(facet)),
+        );
+        kept.run(&harness.app, task);
+        let focused = kept.operate(&harness.app, focusable::find_focused());
+        assert_eq!(focused, Some(ids::facet_fold(facet)), "{locale:?} after");
     }
     Ok(())
 }

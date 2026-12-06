@@ -1,8 +1,10 @@
 //! Filter messages, result refresh, and the derived state that follows a result change.
 
 use iced::Task;
+use iced::widget::operation;
 
 use super::fields::{parse_bound, parse_rgb, truncate_to};
+use crate::app::ids;
 use crate::app::message::{FilterMessage, Message};
 use crate::app::state::{App, Phase};
 use crate::app::view_model::view_state::MAX_SEARCH_BYTES;
@@ -12,7 +14,12 @@ use crate::filter::{FilterEngine, FilterSet};
 /// Applies a filter message. Invalid colour or range text sets the field's inline error and
 /// leaves the active filter unchanged; Clear all restores `FilterSet::land_only` and empties
 /// every field, the search and each option query.
+///
+/// Clearing one group removes its clear button, which is the control that published the
+/// message and so held focus; focus would otherwise be lost and Tab would start over from the
+/// first control. It goes to the group's fold button, which stays in place beside it.
 pub(super) fn filter(app: &mut App, message: FilterMessage) -> Task<Message> {
+    let mut focus = Task::none();
     let changed = match message {
         FilterMessage::Search(mut text) => {
             // The view-state string carries at most this many bytes, so a longer search could
@@ -32,6 +39,7 @@ pub(super) fn filter(app: &mut App, message: FilterMessage) -> Task<Message> {
         } => view_model::set_selected(&mut app.filters, facet, value, selected),
         FilterMessage::ClearFacet(facet) => {
             view_model::clear(&mut app.filters, facet);
+            focus = operation::focus(ids::facet_fold(facet));
             true
         }
         FilterMessage::Fold { facet, folded } => {
@@ -60,7 +68,7 @@ pub(super) fn filter(app: &mut App, message: FilterMessage) -> Task<Message> {
     if changed {
         refresh_results(app);
     }
-    Task::none()
+    focus
 }
 
 /// Stores an option query and recomputes that group's visible options once.
