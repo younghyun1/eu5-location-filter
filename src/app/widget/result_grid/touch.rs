@@ -5,6 +5,7 @@
 
 use iced::Point;
 use iced::advanced::Shell;
+use iced::mouse::Cursor;
 use iced::touch::{self, Finger};
 
 use super::grid::ResultGrid;
@@ -14,17 +15,19 @@ use super::state::{Axis, Gesture, GridState, Pointer};
 use crate::app::message::SelectionSource;
 use crate::app::widget::input;
 
-/// Dispatches one touch event.
+/// Dispatches one touch event. `cursor` is the window's cursor, which the window moves to every
+/// touch; a layer above the grid that covers the touch levitates it.
 pub(super) fn handle<Message>(
     grid: &ResultGrid<'_, Message>,
     state: &mut GridState,
     metrics: &Metrics,
     event: &touch::Event,
+    cursor: Cursor,
     shell: &mut Shell<'_, Message>,
 ) {
     match *event {
         touch::Event::FingerPressed { id, position } => {
-            pressed(state, metrics, id, position, shell)
+            pressed(state, metrics, id, position, cursor, shell)
         }
         touch::Event::FingerMoved { id, position } => {
             moved(grid, state, metrics, id, position, shell)
@@ -41,14 +44,26 @@ pub(super) fn handle<Message>(
 
 /// A finger down: focus follows it as it follows a mouse press, and inside the grid it starts
 /// a resize on a header edge, else a tap or scroll, unless another pointer owns a gesture.
+///
+/// Whether the press is inside comes from the cursor, not the raw position. A dialog card, the
+/// notice bar or a drawer above the grid lets a touch through to the layers beneath (only mouse
+/// presses are captured there) but levitates the cursor, so a touch on such a layer counts as
+/// a press outside the grid, exactly as a mouse press there does.
 fn pressed<Message>(
     state: &mut GridState,
     metrics: &Metrics,
     finger: Finger,
     position: Point,
+    cursor: Cursor,
     shell: &mut Shell<'_, Message>,
 ) {
-    let inside = metrics.frame.bounds.contains(position);
+    let bounds = metrics.frame.bounds;
+    let inside = match cursor {
+        Cursor::Available(point) => bounds.contains(point),
+        Cursor::Levitating(_) => false,
+        // Without a cursor the touch position is all there is.
+        Cursor::Unavailable => bounds.contains(position),
+    };
     if state.focus.press(inside) {
         shell.request_redraw();
     }

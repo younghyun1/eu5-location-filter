@@ -67,6 +67,11 @@ fn facet_rows_show_visible_options_with_checked_state() {
     assert!(ui.folded && ui.query.is_empty() && ui.visible.is_empty());
     ui.refresh(list);
     assert_eq!(ui.visible.len(), list.len());
+    // Every recomputation moves the revision, which returns the checklist to its top, even
+    // when the rows came out the same in number.
+    let first = ui.revision;
+    ui.refresh(list);
+    assert_ne!(ui.revision, first);
     let mut filters = FilterSet::default();
     let forest = list.position(OptionValue::Symbol(Some(SymbolId(9))));
     assert!(forest.is_some());

@@ -122,7 +122,7 @@ fn awaiting_korean() -> Result<App, AppError> {
 }
 
 /// The first host message of a ko-KR page whose address carries `view_state`.
-fn korean_message(view_state: &str) -> HostSnapshot {
+pub(super) fn korean_message(view_state: &str) -> HostSnapshot {
     HostSnapshot {
         locale: Some(Locale::KoKr),
         ..first_message(Some(view_state))
@@ -130,7 +130,7 @@ fn korean_message(view_state: &str) -> HostSnapshot {
 }
 
 /// A view state that searches for `query` and selects `stockholm`.
-fn search_and_select(query: &str) -> String {
+pub(super) fn search_and_select(query: &str) -> String {
     let mut text = String::from("s1~q.");
     escape_into(&mut text, query);
     text.push_str("~l.stockholm");

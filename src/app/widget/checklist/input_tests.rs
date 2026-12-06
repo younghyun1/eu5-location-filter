@@ -2,6 +2,7 @@
 //! gesture, focus from presses, rows that were replaced, and toggles without a message.
 
 use iced::advanced::Shell;
+use iced::advanced::widget::Operation;
 use iced::keyboard::{self, Key, Location, Modifiers, key::Named};
 use iced::mouse::{self, Cursor, ScrollDelta};
 use iced::touch::{self, Finger};
@@ -11,6 +12,7 @@ use super::list::Checklist;
 use super::model::ChecklistModel;
 use super::state::{ChecklistState, Gesture};
 use super::tests::Rows;
+use crate::app::widget::ReleaseFinger;
 use crate::app::widget::focus::Focus;
 
 /// Seven rows of 28 px, so longer lists scroll.
@@ -186,6 +188,20 @@ fn replaced_rows_forget_the_keyboard_active_option() {
 }
 
 #[test]
+fn rows_replaced_with_the_same_count_return_the_list_to_its_top() {
+    let mut state = ChecklistState::default();
+    let _ = send(&list(100), &mut state, wheel(-500.0), Some(ROW_3));
+    let moved_pointer = Event::Mouse(mouse::Event::CursorMoved { position: ROW_3 });
+    let _ = send(&list(100), &mut state, moved_pointer.clone(), Some(ROW_3));
+    assert!((state.offset - 500.0).abs() < 1e-3, "the same rows stay");
+    // Another query matched as many options as the last one, so only the revision shows that
+    // every row now holds another option.
+    let replaced = list(100).revision(1);
+    let _ = send(&replaced, &mut state, moved_pointer, Some(ROW_3));
+    assert!(state.offset.abs() < 1e-3, "{}", state.offset);
+}
+
+#[test]
 fn presses_focus_without_the_outline_and_presses_elsewhere_unfocus() {
     let list = list(100);
     let outside = Point::new(400.0, 400.0);
@@ -206,6 +222,28 @@ fn presses_focus_without_the_outline_and_presses_elsewhere_unfocus() {
     assert_eq!(state.focus, Focus::Pointer);
     let _ = send(&list, &mut state, press, Some(outside));
     assert_eq!(state.focus, Focus::None);
+}
+
+#[test]
+fn a_lift_the_list_never_saw_is_ended_by_the_release_operation_without_a_tap() {
+    let list = list(100);
+    let mut state = ChecklistState::default();
+    let _ = send(&list, &mut state, pressed(1, ROW_3), None);
+    // A second finger is refused while finger 1 still counts as down.
+    let _ = send(&list, &mut state, pressed(2, ROW_3), None);
+    assert!(send(&list, &mut state, lifted(2, ROW_3), None).is_empty());
+
+    ReleaseFinger(Finger(1)).custom(None, BOUNDS, &mut state);
+    assert_eq!(
+        state.gesture,
+        Gesture::Idle,
+        "ended, and no row was toggled"
+    );
+    let _ = send(&list, &mut state, pressed(2, ROW_3), None);
+    assert_eq!(
+        send(&list, &mut state, lifted(2, ROW_3), None),
+        [Toggled(3, true)]
+    );
 }
 
 /// Rows whose option index names nothing, as a row past the end of a facet's options does.

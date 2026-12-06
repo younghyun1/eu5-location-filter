@@ -152,6 +152,7 @@ fn checklist<'a>(
     };
     Checklist::new(rows)
         .id(ids::facet_list(facet))
+        .revision(ui.revision)
         .direction(ctx.direction)
         .palette(ctx.palette)
         .font(sans_font(ctx, Weight::Normal))

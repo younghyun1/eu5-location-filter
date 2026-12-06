@@ -32,7 +32,7 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
     ) {
         let count = self.model.row_count();
         let geometry = Geometry::new(bounds, self.row_height, count, self.direction.is_rtl());
-        sync(state, &geometry, shell);
+        sync(state, &geometry, self.revision, shell);
 
         match event {
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
@@ -178,16 +178,23 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
     }
 }
 
-/// Reconciles state with the current rows and bounds. A changed row count means the rows were
-/// replaced (the option search changed), so the list returns to its top: the old offset would
-/// show an arbitrary slice of the new rows. The keyboard-active row is forgotten with it, since
-/// its index names another option now and could lie below the rows on screen; the next key
-/// starts from the first visible row, as after a Tab focus. The bounds can also change with the
-/// layout, which only clamps the offset.
-fn sync<Message>(state: &mut ChecklistState, geometry: &Geometry, shell: &mut Shell<'_, Message>) {
+/// Reconciles state with the current rows and bounds. A new row revision, or a changed row
+/// count from a source without revisions, means the rows were replaced (the option search
+/// changed or the option list was rebuilt), so the list returns to its top: the old offset
+/// would show an arbitrary slice of the new rows. The keyboard-active row is forgotten with it,
+/// since its index names another option now and could lie below the rows on screen; the next
+/// key starts from the first visible row, as after a Tab focus. The bounds can also change with
+/// the layout, which only clamps the offset.
+fn sync<Message>(
+    state: &mut ChecklistState,
+    geometry: &Geometry,
+    revision: u64,
+    shell: &mut Shell<'_, Message>,
+) {
     let count = geometry.count;
-    if count != state.last_row_count {
+    if count != state.last_row_count || revision != state.last_revision {
         state.last_row_count = count;
+        state.last_revision = revision;
         state.hovered = None;
         state.offset = 0.0;
         if let Gesture::TouchTap { finger, start, .. } = state.gesture {

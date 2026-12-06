@@ -150,6 +150,10 @@ pub(crate) struct GridState {
     pub(crate) hovered_edge: Option<ColumnId>,
     /// Scrollbar lane under the pointer, for the hovered thumb colour.
     pub(crate) hovered_lane: Option<Axis>,
+    /// Set when layout moved the vertical offset (a replaced result set, a selection scrolled
+    /// into view, fewer rows), which leaves the hovered row pointing at the row that used to be
+    /// under the pointer. Layout has no cursor, so the next redraw event recomputes the hover.
+    pub(crate) hover_stale: bool,
     /// Pointer gesture in progress.
     pub(crate) gesture: Gesture,
     /// Keyboard-active column; starts at the sorted column.
@@ -174,6 +178,16 @@ pub(crate) struct GridState {
     pub(crate) buffer: RefCell<String>,
     /// Widths of the right-to-left labels on screen, so each is measured once, not per draw.
     pub(crate) widths: WidthMemo,
+}
+
+impl GridState {
+    /// Ends the gesture `finger` holds, for a lift that a layer above the grid captured before
+    /// the grid could see it. A gesture of another pointer stays.
+    pub(crate) fn release_finger(&mut self, finger: Finger) {
+        if self.gesture.is_held_by_finger(finger) {
+            self.gesture = Gesture::Idle;
+        }
+    }
 }
 
 impl Focusable for GridState {

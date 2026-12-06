@@ -27,3 +27,4 @@ mod touch;
 mod widget_impl;
 
 pub(crate) use grid::ResultGrid;
+pub(super) use state::GridState;

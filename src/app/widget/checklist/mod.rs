@@ -16,3 +16,4 @@ mod widget_impl;
 
 pub(crate) use list::Checklist;
 pub(crate) use model::ChecklistModel;
+pub(super) use state::ChecklistState;

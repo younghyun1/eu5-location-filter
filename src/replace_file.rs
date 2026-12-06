@@ -70,6 +70,49 @@ pub(crate) fn replace_file(
     installed
 }
 
+/// A check for [`replace_file`] that reads the temporary file back and accepts it only when it
+/// holds exactly `expected`. Writers whose output has no decoder of its own, such as the fonts
+/// and the font manifest, use it so that a short or corrupt write is caught before the rename
+/// as it is for the bundles and packs, which are decoded and validated instead.
+#[cfg_attr(
+    not(feature = "font-tool"),
+    allow(
+        dead_code,
+        reason = "only the font tool writes files that have no decoder"
+    )
+)]
+pub(crate) fn same_bytes(expected: &[u8]) -> impl FnOnce(&Path) -> Result<(), AppError> + '_ {
+    move |temp| {
+        // A length that differs settles the check without reading the file.
+        let length = match fs::metadata(temp) {
+            Ok(metadata) => metadata.len(),
+            Err(source) => return Err(AppError::io("inspect temporary file", temp, source)),
+        };
+        if usize::try_from(length).ok() != Some(expected.len()) {
+            return Err(written_copy_differs(temp));
+        }
+        match fs::read(temp) {
+            Ok(written) if written == expected => Ok(()),
+            Ok(_) => Err(written_copy_differs(temp)),
+            Err(source) => Err(AppError::io("read back temporary file", temp, source)),
+        }
+    }
+}
+
+#[cfg_attr(
+    not(feature = "font-tool"),
+    allow(
+        dead_code,
+        reason = "only the font tool writes files that have no decoder"
+    )
+)]
+fn written_copy_differs(temp: &Path) -> AppError {
+    AppError::InvalidData(format!(
+        "the written copy differs from the bytes that were written: {}",
+        temp.display()
+    ))
+}
+
 fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
     let mut file = match OpenOptions::new().create_new(true).write(true).open(path) {
         Ok(file) => file,
@@ -98,7 +141,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use super::{check_overwrite, replace_file, temporary_path};
+    use super::{check_overwrite, replace_file, same_bytes, temporary_path};
     use crate::AppError;
 
     fn scratch(name: &str) -> Result<PathBuf, AppError> {
@@ -191,6 +234,44 @@ mod tests {
         assert_eq!(
             entries(&directory),
             ["data.bitcode.zst", "data.bitcode.zst.1.tmp"]
+        );
+        let _ = fs::remove_dir_all(directory);
+        Ok(())
+    }
+
+    #[test]
+    fn a_byte_check_accepts_only_the_bytes_that_were_written() -> Result<(), AppError> {
+        let directory = scratch("same")?;
+        let target = directory.join("font.ttf");
+        fs::write(&target, b"old font").map_err(|source| AppError::io("write", &target, source))?;
+        // The same length with other content, and a shorter copy, are both refused.
+        let written = directory.join("written.tmp");
+        fs::write(&written, b"new font")
+            .map_err(|source| AppError::io("write", &written, source))?;
+        assert!(same_bytes(b"new font")(&written).is_ok());
+        assert!(matches!(
+            same_bytes(b"new fonx")(&written),
+            Err(AppError::InvalidData(_))
+        ));
+        assert!(matches!(
+            same_bytes(b"new font and more")(&written),
+            Err(AppError::InvalidData(_))
+        ));
+        fs::remove_file(&written).map_err(|source| AppError::io("remove", &written, source))?;
+
+        // Through the writer: a check against other bytes keeps the old file, the right bytes
+        // replace it.
+        let result = replace_file(&target, b"new font", same_bytes(b"new fonx"));
+        assert!(matches!(result, Err(AppError::InvalidData(_))));
+        assert_eq!(
+            fs::read(&target).ok().as_deref(),
+            Some(b"old font".as_slice())
+        );
+        assert_eq!(entries(&directory), ["font.ttf"]);
+        replace_file(&target, b"new font", same_bytes(b"new font"))?;
+        assert_eq!(
+            fs::read(&target).ok().as_deref(),
+            Some(b"new font".as_slice())
         );
         let _ = fs::remove_dir_all(directory);
         Ok(())

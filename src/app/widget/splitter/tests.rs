@@ -1,6 +1,7 @@
 //! Splitter event handling against its tree state: which pointer owns a drag, and focus.
 
 use iced::advanced::Shell;
+use iced::advanced::widget::Operation;
 use iced::keyboard::{self, Key, Location, Modifiers, key::Named};
 use iced::mouse::{self, Button, Cursor};
 use iced::touch::{self, Finger};
@@ -9,6 +10,7 @@ use iced::{Event, Point, Rectangle};
 use super::handle::Splitter;
 use super::state::{Drag, SplitterState};
 use crate::app::layout::{Direction, PANE_KEY_STEP, PaneEdge};
+use crate::app::widget::ReleaseFinger;
 use crate::app::widget::focus::Focus;
 
 /// The 8 px strip at the inline end of a 280 px rail.
@@ -117,6 +119,36 @@ fn a_finger_does_not_take_a_mouse_drag_or_another_fingers_drag() {
             ..
         }
     ));
+}
+
+#[test]
+fn a_lift_the_splitter_never_saw_is_ended_by_the_release_operation() {
+    let mut state = SplitterState::default();
+    let _ = send(&mut state, finger(3, finger_pressed, ON), ON);
+    // The lift went to a layer above, so the drag stays and keeps refusing the mouse.
+    let _ = send(&mut state, left_press(), ON);
+    assert!(matches!(
+        state.drag,
+        Drag::Touch {
+            finger: Finger(3),
+            ..
+        }
+    ));
+    let _ = send(&mut state, left_release(), ON);
+
+    ReleaseFinger(Finger(4)).custom(None, BOUNDS, &mut state);
+    assert!(
+        matches!(state.drag, Drag::Touch { .. }),
+        "not finger 4's drag"
+    );
+    ReleaseFinger(Finger(3)).custom(None, BOUNDS, &mut state);
+    assert_eq!(state.drag, Drag::Idle);
+    let _ = send(&mut state, left_press(), ON);
+    assert!(matches!(state.drag, Drag::Mouse { .. }));
+
+    // A mouse drag is not a finger's to end.
+    ReleaseFinger(Finger(3)).custom(None, BOUNDS, &mut state);
+    assert!(matches!(state.drag, Drag::Mouse { .. }));
 }
 
 #[test]

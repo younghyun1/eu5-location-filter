@@ -18,7 +18,10 @@ pub(crate) struct DataState {
     /// Current filtered and sorted result IDs; the only copy, borrowed by the grid.
     pub(crate) results: Vec<LocationId>,
     /// Changes whenever `results` is replaced (filter, search, sort or game language), which
-    /// tells the grid to leave its old scroll position.
+    /// tells the grid to leave its old scroll position. A new dataset starts it at zero again
+    /// without risk: data is installed only after a phase without data, in which the view puts
+    /// an empty element where the grid was, so the grid's tree state is dropped and the next
+    /// grid starts from zero as well.
     pub(crate) results_revision: u64,
     /// Distinct symbols per dataset facet, read from the records once so a locale or game
     /// language change rebuilds the option lists without scanning the records again.

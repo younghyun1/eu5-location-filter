@@ -209,6 +209,20 @@ pub(super) fn scroll_to<Message>(
     hover(state, &moved, cursor, shell);
 }
 
+/// Before a frame is drawn: when layout moved the rows under a pointer that stayed, the hover
+/// follows the row that is under it now, as it does after a wheel or key scroll.
+pub(super) fn redraw<Message>(
+    state: &mut GridState,
+    metrics: &Metrics,
+    cursor: Cursor,
+    shell: &mut Shell<'_, Message>,
+) {
+    if state.hover_stale {
+        state.hover_stale = false;
+        hover(state, metrics, cursor, shell);
+    }
+}
+
 /// Recomputes the hovered row, resize edge and scrollbar lane under the cursor.
 pub(super) fn hover<Message>(
     state: &mut GridState,

@@ -17,3 +17,4 @@ mod tests;
 mod widget_impl;
 
 pub(crate) use handle::Splitter;
+pub(super) use state::SplitterState;

@@ -7,9 +7,10 @@
 //! through `update`, and builds a new simulator to assert on the result. Focus and scroll state
 //! live in the interface tree and are lost by that rebuild.
 
+use iced::advanced::clipboard;
 use iced::advanced::widget::operation::{self, Operation, Outcome};
 use iced::time::Duration;
-use iced::{Settings, Size, Task};
+use iced::{Event, Settings, Size, Task, mouse};
 use iced_test::core::renderer::Headless;
 use iced_test::futures::futures::StreamExt;
 use iced_test::futures::futures::executor::block_on;
@@ -158,6 +159,30 @@ impl Kept {
             }),
             None => Err(AppError::Ui("no headless renderer is available".to_owned())),
         }
+    }
+
+    /// Builds the current view of `app` over the kept tree and delivers `events` with the
+    /// window's cursor at `cursor`, as the running application does between two rebuilds;
+    /// returns what the events published, without applying it.
+    pub(super) fn update(
+        &mut self,
+        app: &App,
+        events: &[Event],
+        cursor: mouse::Cursor,
+    ) -> Vec<Message> {
+        let cache = std::mem::take(&mut self.cache);
+        let mut interface =
+            UserInterface::build(view(app), app.viewport, cache, &mut self.renderer);
+        let mut messages = Vec::new();
+        let _state = interface.update(
+            events,
+            cursor,
+            &mut self.renderer,
+            &mut clipboard::Null,
+            &mut messages,
+        );
+        self.cache = interface.into_cache();
+        messages
     }
 
     /// Builds the current view of `app` over the kept tree, runs `operation` and everything it

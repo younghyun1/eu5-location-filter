@@ -75,7 +75,7 @@ Sent once per document load, after `init()` has resolved and the WebAssembly exp
 { "type": "cyhdev:eu5-state", "v": 2, "state": "s1~q.river~k.land*sea" }
 ```
 
-`state` is a canonical [view-state string](#view-state-string), at most 2,000 characters, matching `^[A-Za-z0-9_.~*!-]{1,2000}$`. The application reports only after its dataset is ready and the first host message has been applied, so a deep link is never overwritten by the default view during loading. The first report after that point is always sent; later reports are sent whenever the canonical string changes. The host script forwards them with a 250 ms trailing debounce and drops a value equal to the last one it posted.
+`state` is a canonical [view-state string](#view-state-string), at most 2,000 characters, matching `^[A-Za-z0-9_.~*!-]{1,2000}$`. The application reports only after its dataset is ready and the first host message has been applied, including a view state it carried, so a deep link is never overwritten by the default view during loading. When that view state arrives in a locale whose game text comes from a language pack, it is applied only once the pack is installed or has failed, or once a later locale no longer needs it (see the queued view state under [WebAssembly interface](#webassembly-interface)), and no report is sent until then. The first report after that point is always sent; later reports are sent whenever the canonical string changes. The host script forwards them with a 250 ms trailing debounce and drops a value equal to the last one it posted.
 
 ### Validation
 
@@ -135,7 +135,7 @@ The application imports four plain globals instead of `inline_js`, so `wasm-pack
 | Global | Signature | Behaviour |
 | --- | --- | --- |
 | `cyhdevEu5ReportState` | `(state: string) => void` | Validates length and charset, debounces for 250 ms, drops a repeat of the last posted value, and posts `cyhdev:eu5-state`. Synchronous, never throws, never calls back into WebAssembly. A no-op when standalone. |
-| `cyhdevEu5FetchAsset` | `(path: string, maxBytes: number) => Promise<Uint8Array>` | Fetches one pack relative to the document and resolves its bytes; rejects with an `Error` on any failure, including a request and body that have not finished within 60 seconds. Never calls back into WebAssembly. |
+| `cyhdevEu5FetchAsset` | `(path: string, maxBytes: number) => Promise<Uint8Array>` | Fetches one pack relative to the document and resolves its bytes; rejects with an `Error` on any failure, including a request or body that makes no progress for 20 seconds or has not finished within 5 minutes. Never calls back into WebAssembly. |
 | `cyhdevEu5SearchOverlay` | `(visible: boolean, x: number, y: number, width: number, height: number, text: string, placeholder: string, rtl: boolean) => void` | Hides the search field when `visible` is false; otherwise places it, sets its placeholder, accessible label and direction, sets its value unless a composition is in progress, and shows it. Synchronous, never throws, never calls back into WebAssembly. |
 | `cyhdevEu5FocusSearch` | `() => void` | Focuses the search field and selects its text in a microtask, after the current call has returned; does nothing while the field is hidden. Never throws. |
 
@@ -146,7 +146,8 @@ Language and font packs live next to `index.html` and are addressed relative to 
 - **Paths.** `path` must match `^(lang/[a-z-]{2,16}\.[0-9]{1,20}\.bitcode\.zst|fonts/[a-z0-9-]{1,48}\.ttf)$`; anything else rejects without a request.
 - **Language packs.** `lang/<code>.<build>.bitcode.zst`, where `<code>` is the pack code of a game language from [Locales](#locales) (`GameLanguage::code` in `src/lang_pack/language.rs`) and `<build>` is the decimal Steam build ID of the embedded dataset. The application still rejects a pack whose header build or location count differs from the embedded dataset.
 - **Font packs.** `fonts/<name>.ttf`, with `<name>` from [Locales](#locales). Names are stable; the site serves these files with revalidation (`max-age=0, must-revalidate`), because they are not in the frontend build manifest.
-- **Request.** `fetch(url, { mode: "cors", credentials: "omit" })`. The opaque-origin document fetches in CORS mode and the server answers with `Access-Control-Allow-Origin: *`.
+- **Request.** `fetch(url, { mode: "cors", credentials: "omit", signal })`. The opaque-origin document fetches in CORS mode and the server answers with `Access-Control-Allow-Origin: *`.
+- **Deadline.** The request is aborted once 20 seconds pass without the response or a body chunk arriving, or once it has run for 5 minutes in all, and the rejection counts as a network failure that a later host message requests again. A shared link waits for the page language's pack, so a request must not hang; a deadline on progress rather than on the whole transfer still lets a slow link finish, down to about 40 kbit/s for the largest 1.4 MB pack. The `signal` comes from an `AbortController` whose idle timer the script restarts on every chunk, not from `AbortSignal.timeout`, which Safari only added in version 16.
 - **Bounds.** Rejects a non-2xx status, a `Content-Length` above `maxBytes`, or a body above `maxBytes` after reading. `maxBytes` is at most 33,554,432; the application passes 16,777,216 for both pack kinds, which is `MAX_PACK_COMPRESSED_SIZE` for language packs.
 
 ### Search field

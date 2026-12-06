@@ -18,6 +18,10 @@ pub(crate) struct FacetUi {
     /// Indices into the group's `OptionList` that match `query`, in list order; recomputed only
     /// when the query or the option list changes.
     pub(crate) visible: Vec<u32>,
+    /// Moves every time `visible` is recomputed. The checklist returns to its top when it
+    /// changes: a new query or a rebuilt option list can keep the row count and still put other
+    /// options in every row, which the count alone would not show.
+    pub(crate) revision: u64,
 }
 
 impl FacetUi {
@@ -29,12 +33,14 @@ impl FacetUi {
             folded: facet.starts_folded(),
             query: String::new(),
             visible: Vec::new(),
+            revision: 0,
         }
     }
 
-    /// Recomputes `visible` for the current query against `options`.
+    /// Recomputes `visible` for the current query against `options` and moves the revision.
     pub(crate) fn refresh(&mut self, options: &OptionList) {
         options.filter_into(&self.query, &mut self.visible);
+        self.revision = self.revision.wrapping_add(1);
     }
 }
 

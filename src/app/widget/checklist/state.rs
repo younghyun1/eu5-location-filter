@@ -70,8 +70,21 @@ pub(crate) struct ChecklistState {
     /// Row count seen in the previous update, so a list whose rows were replaced returns to
     /// its top and forgets the active row.
     pub(crate) last_row_count: usize,
+    /// Row revision seen in the previous update; a new one means the rows were replaced even
+    /// when their number stayed.
+    pub(crate) last_revision: u64,
     /// Widths of the right-to-left labels on screen, so each is measured once, not per draw.
     pub(crate) widths: WidthMemo,
+}
+
+impl ChecklistState {
+    /// Ends the touch `finger` holds without tapping, for a lift that a layer above the list
+    /// captured before the list could see it. A thumb drag stays.
+    pub(crate) fn release_finger(&mut self, finger: Finger) {
+        if self.gesture.is_held_by_finger(finger) {
+            self.gesture = Gesture::Idle;
+        }
+    }
 }
 
 impl Focusable for ChecklistState {

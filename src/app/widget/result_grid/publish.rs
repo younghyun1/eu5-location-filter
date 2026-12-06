@@ -107,6 +107,7 @@ impl<Message> ResultGrid<'_, Message> {
     /// hover past the last row, returns to the top or to the selected row once after the result
     /// set was replaced, and scrolls a selection made outside the grid into view once.
     pub(super) fn sync(&self, state: &mut GridState, metrics: &Metrics) {
+        let before = state.offset_y;
         state.offset_x = metrics.offset_x;
         state.offset_y = metrics.offset_y;
         if self.revision != state.last_revision {
@@ -126,6 +127,9 @@ impl<Message> ResultGrid<'_, Message> {
             if let Some(row) = self.selected_row(state) {
                 state.offset_y = reveal(metrics, state.offset_y, row);
             }
+        }
+        if state.offset_y != before {
+            state.hover_stale = true;
         }
         self.drop_stale_hover(state, metrics);
     }

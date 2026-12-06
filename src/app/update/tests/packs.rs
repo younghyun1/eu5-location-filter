@@ -179,6 +179,43 @@ fn a_loaded_pack_leaves_a_notice_about_something_else() -> Result<(), AppError> 
     Ok(())
 }
 
+/// Delivers a font pack result.
+fn font_result(app: &mut App, pack: FontPack, result: Result<(), AppError>) {
+    send(
+        app,
+        Message::Load(LoadMessage::FontPackLoaded {
+            pack,
+            result: result.map_err(Arc::new),
+        }),
+    );
+}
+
+#[test]
+fn a_stale_font_that_loads_keeps_the_notice_of_the_current_locales_failed_font()
+-> Result<(), AppError> {
+    // The site moved from ja-JP to ar while the Japanese face was still downloading, and the
+    // Arabic face failed first.
+    let mut app = app(Platform::Browser)?;
+    app.locale = Locale::Ar;
+    font_result(
+        &mut app,
+        FontPack::NotoSansArabic,
+        Err(AppError::Fetch("offline".to_owned())),
+    );
+    assert_eq!(app.overlay.notice, Some(Notice::FontPack));
+    font_result(&mut app, FontPack::PlexSansJp, Ok(()));
+    assert_eq!(
+        app.overlay.notice,
+        Some(Notice::FontPack),
+        "the Arabic text still lacks its face"
+    );
+
+    // The Arabic face loads on a later attempt, and the notice goes.
+    font_result(&mut app, FontPack::NotoSansArabic, Ok(()));
+    assert_eq!(app.overlay.notice, None);
+    Ok(())
+}
+
 /// Fetched bytes for the Korean pack arriving in an application that waits for it.
 fn korean_bytes_arrive(app: &mut App, bytes: Vec<u8>) {
     app.locale = Locale::KoKr;
