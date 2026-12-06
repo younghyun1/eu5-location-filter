@@ -9,12 +9,14 @@ use std::sync::Arc;
 
 use crate::AppError;
 use crate::lang_pack::{
-    self, GameLanguage, LABEL_SORT_FIELDS, Labels, ResolvedText, StoredLanguagePack,
-    StoredLanguageSection, StoredOrder, ValidatedLanguagePack,
+    self, GameLanguage, LABEL_SORT_FIELDS, Labels, ResolvedText, StoredLanguageSection,
+    StoredPackSection, ValidatedLanguagePack,
 };
 use crate::model::{Dataset, LocationId};
 
 mod bitmap;
+#[cfg(test)]
+mod committed_tests;
 mod facets;
 mod index;
 #[cfg(test)]
@@ -22,6 +24,8 @@ mod indexed_tests;
 mod numeric;
 #[cfg(test)]
 mod pack_tests;
+#[cfg(test)]
+mod pairing_tests;
 mod posting;
 mod query;
 #[cfg(test)]
@@ -40,7 +44,9 @@ mod timings;
 mod types;
 
 pub use index::StoredFilterIndex;
-use sort::SortOrders;
+pub(crate) use section::{ActiveSection, PackSectionRuntime};
+pub(crate) use sort::OrderRanks;
+use sort::{ColumnOrder, SortOrders};
 pub(crate) use text::fold_search;
 pub use types::{FilterSet, FloatRange, SortField, parse_optional_number};
 
@@ -48,12 +54,14 @@ pub use types::{FilterSet, FloatRange, SortField, parse_optional_number};
 /// bounded masks and result IDs.
 pub struct FilterEngine {
     dataset: Arc<Dataset>,
-    /// `lang_pack::dictionary_digest` of the dataset, computed once at restore so pack
-    /// validation and installation can pair without rehashing the dictionary.
+    /// `lang_pack::dictionary_digest` of the dataset, computed once at restore so installing a
+    /// pack can re-check its pairing without rehashing the dictionary.
     dictionary_digest: u64,
     sort_orders: SortOrders,
     query_index: query::QueryIndex,
     english: StoredLanguageSection,
+    /// Ranks of the English label orders, derived when the index is restored.
+    english_ranks: Vec<OrderRanks>,
     /// Active non-English pack; one at a time, so memory stays bounded by one pack.
     pack: Option<ValidatedLanguagePack>,
     #[cfg(test)]
@@ -65,7 +73,13 @@ impl FilterEngine {
     #[must_use]
     pub fn new(dataset: Arc<Dataset>) -> Self {
         let stored = Self::build_stored_index(&dataset);
-        Self::restore(dataset, stored)
+        // The orders were sorted a moment ago, so their ranks need no permutation check.
+        let ranks = index::IndexRanks {
+            independent: sort::built_ranks(&stored.orders),
+            english: sort::built_ranks(&stored.english.orders),
+        };
+        let digest = stored.dictionary_digest;
+        Self::restore(dataset, stored, ranks, digest)
     }
 
     /// Builds the deterministic payload offline, without accessing the game installation.
@@ -77,22 +91,32 @@ impl FilterEngine {
             app_id: crate::model::EU5_APP_ID,
             build_id: dataset.stored.build_id,
             location_count: u32::try_from(dataset.stored.locations.len()).unwrap_or(u32::MAX),
-            orders: SortOrders::independent(dataset).into_stored(),
+            dictionary_digest: lang_pack::dictionary_digest(&dataset.stored.dictionary),
+            orders: sort::independent_orders(dataset),
             query: query::QueryIndex::build(dataset),
-            english: build_language_section(dataset, &text),
+            english: section::build(dataset, &text),
         }
     }
 
     /// Restores validated indexes without runtime index generation or sorting.
+    ///
+    /// Fails when the index was built for another dataset: another build, another record
+    /// count, or other dictionary text under the same build ID.
     pub fn from_stored_index(
         dataset: Arc<Dataset>,
         stored: StoredFilterIndex,
     ) -> Result<Self, AppError> {
-        stored.validate(&dataset)?;
-        Ok(Self::restore(dataset, stored))
+        let digest = lang_pack::dictionary_digest(&dataset.stored.dictionary);
+        let ranks = stored.checked_ranks(&dataset, digest)?;
+        Ok(Self::restore(dataset, stored, ranks, digest))
     }
 
-    fn restore(dataset: Arc<Dataset>, stored: StoredFilterIndex) -> Self {
+    fn restore(
+        dataset: Arc<Dataset>,
+        stored: StoredFilterIndex,
+        ranks: index::IndexRanks,
+        dictionary_digest: u64,
+    ) -> Self {
         let StoredFilterIndex {
             orders,
             query,
@@ -102,11 +126,12 @@ impl FilterEngine {
         Self {
             #[cfg(test)]
             reference_food: reference::food_raw_materials(&dataset),
-            dictionary_digest: lang_pack::dictionary_digest(&dataset.stored.dictionary),
+            dictionary_digest,
             dataset,
-            sort_orders: SortOrders::from_stored(orders),
+            sort_orders: SortOrders::from_stored(orders, ranks.independent),
             query_index: query,
             english,
+            english_ranks: ranks.english,
             pack: None,
         }
     }
@@ -130,15 +155,6 @@ impl FilterEngine {
     #[must_use]
     pub fn labels(&self) -> Labels<'_> {
         Labels::new(self.dataset.as_ref(), self.pack.as_ref())
-    }
-
-    /// Validates a decoded pack against this engine's dataset, reusing the cached digest.
-    pub fn validate_language_pack(
-        &self,
-        stored: StoredLanguagePack,
-        expected: GameLanguage,
-    ) -> Result<ValidatedLanguagePack, AppError> {
-        lang_pack::validate_paired(stored, &self.dataset, expected, self.dictionary_digest)
     }
 
     /// Replaces any installed pack after a constant-time pairing re-check.
@@ -174,7 +190,7 @@ impl FilterEngine {
             .query_index
             .apply(&self.dataset, self.section(), filters);
         match self.order(sort) {
-            Some(order) => sort::select(order, &mask, ascending),
+            Some(column) => sort::select(column, &mask, ascending),
             None => Vec::new(),
         }
     }
@@ -189,36 +205,41 @@ impl FilterEngine {
     }
 
     /// Section that search and label-ordered sorts read: the pack's, else English.
-    fn section(&self) -> &StoredLanguageSection {
+    fn section(&self) -> ActiveSection<'_> {
         match &self.pack {
             Some(pack) => pack.section(),
-            None => &self.english,
+            None => ActiveSection {
+                searchable: &self.english.searchable,
+                trigrams: &self.english.trigrams,
+                orders: &self.english.orders,
+                ranks: &self.english_ranks,
+            },
         }
     }
 
     /// Order for a column, from the active section when the column sorts by a label.
-    fn order(&self, field: SortField) -> Option<&StoredOrder> {
+    fn order(&self, field: SortField) -> Option<ColumnOrder<'_>> {
         if lang_pack::is_label_dependent(field) {
-            sort::find(&LABEL_SORT_FIELDS, &self.section().orders, field)
+            let section = self.section();
+            sort::find(&LABEL_SORT_FIELDS, section.orders, section.ranks, field)
         } else {
             self.sort_orders.get(field)
         }
     }
 }
 
-/// Builds a language section from resolved text, for the index and for pack building.
-pub(crate) fn build_language_section(
-    dataset: &Dataset,
-    text: &ResolvedText<'_>,
-) -> StoredLanguageSection {
-    section::build(dataset, text)
+/// Builds a pack's postings and label orders from the pack's resolved text.
+#[cfg(any(feature = "desktop", test))]
+pub(crate) fn build_pack_section(dataset: &Dataset, text: &ResolvedText<'_>) -> StoredPackSection {
+    section::build_for_pack(dataset, text)
 }
 
-/// Validates a language section; with `text`, its search strings must match that text.
-pub(crate) fn validate_language_section(
-    section: &StoredLanguageSection,
+/// Validates a pack's section against the search text built from `text` and returns that text
+/// with the ranks of the pack's orders.
+pub(crate) fn validate_pack_section(
+    section: &StoredPackSection,
     dataset: &Dataset,
-    text: Option<&ResolvedText<'_>>,
-) -> Result<(), AppError> {
-    section::validate(section, dataset, text)
+    text: &ResolvedText<'_>,
+) -> Result<PackSectionRuntime, AppError> {
+    section::validate_for_pack(section, dataset, text)
 }

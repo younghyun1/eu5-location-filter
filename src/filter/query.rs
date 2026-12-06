@@ -8,10 +8,10 @@ use super::{
     facets::{self, FacetKey as K, StoredFacet},
     numeric::{NumericField as N, NumericIndex},
     search,
+    section::ActiveSection,
 };
 use crate::{
     AppError,
-    lang_pack::StoredLanguageSection,
     model::{Dataset, LocationKind},
 };
 
@@ -56,7 +56,7 @@ impl QueryIndex {
     pub(super) fn apply(
         &self,
         dataset: &Dataset,
-        section: &StoredLanguageSection,
+        section: ActiveSection<'_>,
         filters: &FilterSet,
     ) -> Bitmap {
         let count = dataset.stored.locations.len();
@@ -143,8 +143,8 @@ impl QueryIndex {
             &mut scratch,
         );
         search::apply(
-            &section.trigrams,
-            &section.searchable,
+            section.trigrams,
+            section.searchable,
             &super::fold_search(&filters.search),
             &mut mask,
             &mut scratch,

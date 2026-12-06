@@ -108,7 +108,7 @@ pub fn build_pack(
         location_names,
         labels,
         diagnostics: tally.into_diagnostics(),
-        section: super::StoredLanguageSection::default(),
+        section: super::StoredPackSection::default(),
     };
     Ok(with_section(dataset, pack))
 }
@@ -138,10 +138,11 @@ pub fn import_pack(
     build_pack(dataset, language, &localization)
 }
 
-/// Recomputes the section of an existing pack from its own strings, without the install.
+/// Recomputes the section of an existing pack from its own strings, without the install, and
+/// stamps the current schema version.
 ///
-/// Used by `reindex` after a section schema change; the pack must already pair with
-/// `dataset`, otherwise this fails with `AppError::PackMismatch`.
+/// Used by `reindex`, also for a pack read from the previous schema; the pack must already
+/// pair with `dataset`, otherwise this fails with `AppError::PackMismatch`.
 pub fn rebuild_pack(
     dataset: &Dataset,
     pack: StoredLanguagePack,
@@ -184,7 +185,7 @@ fn with_section(dataset: &Dataset, mut pack: StoredLanguagePack) -> StoredLangua
     // The resolved text borrows the pack, so the section is computed before the assignment.
     let section = {
         let text = resolve_text(dataset, Some(&pack));
-        crate::filter::build_language_section(dataset, &text)
+        crate::filter::build_pack_section(dataset, &text)
     };
     pack.section = section;
     pack

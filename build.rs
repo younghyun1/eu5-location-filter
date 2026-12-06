@@ -126,6 +126,9 @@ fn stage_language_packs(output: &Path) -> Result<(), String> {
 }
 
 /// Matches `<code>.<digits>.bitcode.zst` exactly, so `zh-hans` never matches a shorter code.
+///
+/// This is the rule of `lang_pack::parse_pack_file_name`, repeated here because a build script
+/// cannot call crate code; change both together.
 fn is_pack_name(name: &str, code: &str) -> bool {
     let Some(rest) = name.strip_prefix(code) else {
         return false;

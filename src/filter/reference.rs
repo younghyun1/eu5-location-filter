@@ -24,16 +24,16 @@ impl FilterEngine {
     ) -> Vec<LocationId> {
         let query = fold_search(&filters.search);
         let reference = ReferenceScan {
-            searchable: &self.section().searchable,
+            searchable: self.section().searchable,
             food_raw_materials: &self.reference_food,
         };
-        let Some(stored) = self.order(sort) else {
+        let Some(column) = self.order(sort) else {
             return Vec::new();
         };
         let order = if ascending {
-            &stored.ascending
+            &column.stored.ascending
         } else {
-            &stored.descending
+            &column.stored.descending
         };
         order
             .iter()

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::codepoints::{add_catalog_text, add_strings};
 use crate::AppError;
-use crate::lang_pack::{GameLanguage, load_pack};
+use crate::lang_pack::{GameLanguage, load_pack, parse_pack_file_name};
 
 /// Largest catalog file read, far above the real few-kilobyte files.
 const MAX_CATALOG_BYTES: u64 = 4 * 1024 * 1024;
@@ -75,18 +75,6 @@ fn read_bounded(path: &Path) -> Result<String, AppError> {
     fs::read_to_string(path).map_err(|source| AppError::io("read", path, source))
 }
 
-/// Whether `name` is `<code>.<digits>.bitcode.zst`, the file name of a pack for `code`.
-pub(super) fn is_pack_name(name: &str, code: &str) -> bool {
-    let Some(rest) = name
-        .strip_prefix(code)
-        .and_then(|rest| rest.strip_prefix('.'))
-    else {
-        return false;
-    };
-    rest.strip_suffix(".bitcode.zst")
-        .is_some_and(|build| !build.is_empty() && build.bytes().all(|b| b.is_ascii_digit()))
-}
-
 /// Finds the single pack file of `language` inside `lang_dir`.
 fn find_pack(lang_dir: &Path, language: GameLanguage) -> Result<PathBuf, AppError> {
     let code = language.code();
@@ -95,11 +83,12 @@ fn find_pack(lang_dir: &Path, language: GameLanguage) -> Result<PathBuf, AppErro
     let mut found = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|source| AppError::io("list", lang_dir, source))?;
-        if entry
+        let packed = entry
             .file_name()
             .to_str()
-            .is_some_and(|name| is_pack_name(name, code))
-        {
+            .and_then(parse_pack_file_name)
+            .is_some_and(|(pack_language, _)| pack_language == language);
+        if packed {
             found.push(entry.path());
         }
     }
@@ -119,19 +108,39 @@ fn find_pack(lang_dir: &Path, language: GameLanguage) -> Result<PathBuf, AppErro
 mod tests {
     use std::fs;
 
-    use super::{gather, is_pack_name};
+    use super::{find_pack, gather};
     use crate::AppError;
     use crate::lang_pack::GameLanguage;
 
     #[test]
-    fn pack_names_need_a_numeric_build() {
-        assert!(is_pack_name("ko.26547371.bitcode.zst", "ko"));
-        assert!(is_pack_name("pt-br.1.bitcode.zst", "pt-br"));
-        assert!(!is_pack_name("ko.bitcode.zst", "ko"));
-        assert!(!is_pack_name("ko.x1.bitcode.zst", "ko"));
-        assert!(!is_pack_name("ko.1.bitcode.zst.tmp", "ko"));
-        assert!(!is_pack_name("kor.1.bitcode.zst", "ko"));
-        assert!(!is_pack_name("pt-br.1.bitcode.zst", "pt"));
+    fn exactly_one_pack_of_the_language_is_found() -> Result<(), AppError> {
+        let root = std::env::temp_dir().join(format!("eu5-font-pack-find-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).map_err(|e| AppError::io("create", &root, e))?;
+        let touch = |name: &str| {
+            let path = root.join(name);
+            fs::write(&path, b"").map_err(|e| AppError::io("write", &path, e))
+        };
+        // Other languages, a temporary file and an unrelated bundle are not Korean packs.
+        for name in [
+            "ja.7.bitcode.zst",
+            "ko.7.bitcode.zst.1.tmp",
+            "eu5-indexes.bitcode.zst",
+        ] {
+            touch(name)?;
+        }
+        assert!(matches!(
+            find_pack(&root, GameLanguage::Korean),
+            Err(AppError::MissingFile(_))
+        ));
+        touch("ko.7.bitcode.zst")?;
+        let found = find_pack(&root, GameLanguage::Korean);
+        touch("ko.8.bitcode.zst")?;
+        let ambiguous = find_pack(&root, GameLanguage::Korean);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(found.ok(), Some(root.join("ko.7.bitcode.zst")));
+        assert!(matches!(ambiguous, Err(AppError::InvalidData(_))));
+        Ok(())
     }
 
     #[test]

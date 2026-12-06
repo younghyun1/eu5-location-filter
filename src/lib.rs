@@ -10,6 +10,9 @@
 //! Import, storage, filtering, and UI support for EU5 map locations.
 
 mod compression;
+mod envelope;
+#[cfg(feature = "desktop")]
+mod replace_file;
 
 #[cfg(any(feature = "desktop", all(feature = "web", target_family = "wasm")))]
 pub mod app;

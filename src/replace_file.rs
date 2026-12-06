@@ -1,0 +1,170 @@
+//! Crash-safe file replacement shared by every writer.
+//!
+//! The bytes go to a temporary file in the target's directory, are synced, and are checked by
+//! the caller before one rename puts them in place. A rename over an existing file is atomic
+//! on Linux, macOS and Windows, so the target path always holds either the complete old file
+//! or the complete new one, and a failure at any step leaves the old file untouched. No backup
+//! copy is made: moving the old file aside first would only open a window in which the target
+//! does not exist.
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use crate::AppError;
+
+/// Fails when `path` exists and `force` is not set; `what` names the file kind in the message.
+pub(crate) fn check_overwrite(path: &Path, what: &str, force: bool) -> Result<(), AppError> {
+    if path.exists() && !force {
+        return Err(AppError::InvalidData(format!(
+            "{what} already exists; pass --force to replace it: {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// Replaces `path` with `bytes`, creating its directory when needed.
+///
+/// `verify` receives the synced temporary file and decides whether it may replace the target;
+/// it reads the file back, so a truncated or corrupt write is caught before the rename. The
+/// temporary file is `<name>.<process ID>.tmp`, so two processes writing the same target do
+/// not share it, and it is removed on every failure.
+pub(crate) fn replace_file(
+    path: &Path,
+    bytes: &[u8],
+    verify: impl FnOnce(&Path) -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    let parent = path
+        .parent()
+        .filter(|value| !value.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if let Err(source) = fs::create_dir_all(parent) {
+        return Err(AppError::io("create directory", parent, source));
+    }
+    let temp = temporary_path(path);
+    // A file of this name can only be left by an earlier write of a process with the same ID.
+    match fs::remove_file(&temp) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(source) => return Err(AppError::io("remove stale temporary file", &temp, source)),
+    }
+    let installed = write_synced(&temp, bytes)
+        .and_then(|()| verify(&temp))
+        .and_then(|()| match fs::rename(&temp, path) {
+            Ok(()) => Ok(()),
+            Err(source) => Err(AppError::io("replace", path, source)),
+        });
+    if installed.is_err() {
+        // Best effort: the failure above is the one worth reporting, and a temporary file
+        // that cannot be removed does not affect the target.
+        let _ = fs::remove_file(&temp);
+    }
+    installed
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    let mut file = match OpenOptions::new().create_new(true).write(true).open(path) {
+        Ok(file) => file,
+        Err(source) => return Err(AppError::io("create temporary file", path, source)),
+    };
+    match file
+        .write_all(bytes)
+        .and_then(|()| file.flush())
+        .and_then(|()| file.sync_all())
+    {
+        Ok(()) => Ok(()),
+        Err(source) => Err(AppError::io("write temporary file", path, source)),
+    }
+}
+
+fn temporary_path(path: &Path) -> PathBuf {
+    let mut name = path
+        .file_name()
+        .map_or_else(|| "bundle".into(), |value| value.to_os_string());
+    name.push(format!(".{}.tmp", std::process::id()));
+    path.with_file_name(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use super::{check_overwrite, replace_file, temporary_path};
+    use crate::AppError;
+
+    fn scratch(name: &str) -> Result<PathBuf, AppError> {
+        let directory = std::env::temp_dir().join(format!(
+            "eu5-location-filter-replace-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory)
+            .map_err(|source| AppError::io("create", &directory, source))?;
+        Ok(directory)
+    }
+
+    fn entries(directory: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_failing_check_leaves_the_old_bytes_and_no_temporary_file() -> Result<(), AppError> {
+        let directory = scratch("verify")?;
+        let target = directory.join("data.bitcode.zst");
+        fs::write(&target, b"usable").map_err(|source| AppError::io("write", &target, source))?;
+        let mut seen = None;
+        let result = replace_file(&target, b"replacement", |temp| {
+            seen = fs::read(temp).ok();
+            Err(AppError::InvalidData("rejected".to_owned()))
+        });
+        assert!(matches!(result, Err(AppError::InvalidData(_))));
+        // The check saw the complete new bytes in the temporary file, not in the target.
+        assert_eq!(seen.as_deref(), Some(b"replacement".as_slice()));
+        assert_eq!(
+            fs::read(&target).ok().as_deref(),
+            Some(b"usable".as_slice())
+        );
+        assert_eq!(entries(&directory), ["data.bitcode.zst"]);
+        let _ = fs::remove_dir_all(directory);
+        Ok(())
+    }
+
+    #[test]
+    fn replaces_an_existing_file_and_creates_missing_directories() -> Result<(), AppError> {
+        let directory = scratch("install")?;
+        let target = directory.join("nested").join("data.bitcode.zst");
+        replace_file(&target, b"first", |_| Ok(()))?;
+        // A leftover temporary file of this process does not block the next write.
+        let stale = temporary_path(&target);
+        fs::write(&stale, b"stale").map_err(|source| AppError::io("write", &stale, source))?;
+        replace_file(&target, b"second", |_| Ok(()))?;
+        assert_eq!(
+            fs::read(&target).ok().as_deref(),
+            Some(b"second".as_slice())
+        );
+        assert_eq!(entries(&directory.join("nested")), ["data.bitcode.zst"]);
+        let _ = fs::remove_dir_all(directory);
+        Ok(())
+    }
+
+    #[test]
+    fn overwriting_needs_force() -> Result<(), AppError> {
+        let directory = scratch("force")?;
+        let target = directory.join("data.bitcode.zst");
+        assert!(check_overwrite(&target, "data file", false).is_ok());
+        fs::write(&target, b"x").map_err(|source| AppError::io("write", &target, source))?;
+        assert!(check_overwrite(&target, "data file", false).is_err());
+        assert!(check_overwrite(&target, "data file", true).is_ok());
+        let _ = fs::remove_dir_all(directory);
+        Ok(())
+    }
+}

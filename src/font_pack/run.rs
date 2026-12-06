@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use super::cmap::{font_codepoints, font_version};
 use super::codepoints::wanted_for;
 use super::coverage::verify;
-use super::manifest::{MANIFEST_NAME, render, write_atomic};
+use super::manifest::{MANIFEST_NAME, render};
 use super::report::{FontOutputReport, FontPackReport};
 use super::sha256::sha256_hex;
 use super::sources::{Gathered, gather};
@@ -15,6 +15,7 @@ use super::spec::{OUTPUTS, OutputSpec, PRIMARY_SANS_SOURCE, Plan};
 use super::subset::subset_font;
 use crate::AppError;
 use crate::lang_pack::MAX_PACK_COMPRESSED_SIZE;
+use crate::replace_file::replace_file;
 
 /// Largest source font read; the biggest real source (IBM Plex Sans SC) is far below this.
 const MAX_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
@@ -41,7 +42,8 @@ struct Built {
 /// Generates every font, checks coverage, then writes the outputs and the manifest.
 ///
 /// Nothing is written until all outputs have been built and verified, so a failure leaves the
-/// previous files and manifest untouched. Each file is replaced atomically.
+/// previous files and manifest untouched. Each file is replaced atomically through a synced
+/// temporary file, so an interrupted run never leaves a truncated font behind.
 pub fn run(args: &FontPackArgs) -> Result<FontPackReport, AppError> {
     let mut embedded_text: Option<Gathered> = None;
     let mut built = Vec::with_capacity(OUTPUTS.len());
@@ -50,15 +52,21 @@ pub fn run(args: &FontPackArgs) -> Result<FontPackReport, AppError> {
     }
     fs::create_dir_all(&args.output_dir)
         .map_err(|source| AppError::io("create", &args.output_dir, source))?;
+    // Every output was verified in memory above, so the written copy needs no second check.
     for item in &built {
-        write_atomic(&args.output_dir.join(&item.report.name), &item.bytes)?;
+        replace_file(
+            &args.output_dir.join(&item.report.name),
+            &item.bytes,
+            |_| Ok(()),
+        )?;
     }
     let report = FontPackReport {
         outputs: built.into_iter().map(|item| item.report).collect(),
     };
-    write_atomic(
+    replace_file(
         &args.output_dir.join(MANIFEST_NAME),
         render(&report).as_bytes(),
+        |_| Ok(()),
     )?;
     Ok(report)
 }

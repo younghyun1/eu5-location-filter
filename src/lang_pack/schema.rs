@@ -6,14 +6,23 @@ use super::GameLanguage;
 use crate::filter::SortField;
 use crate::model::{ImportDiagnostic, LocationId, SymbolId};
 
-/// Schema version of [`StoredLanguagePack`]; bumps whenever [`StoredLanguageSection`] changes.
-pub const PACK_FORMAT_VERSION: u16 = 1;
+/// Schema version of [`StoredLanguagePack`]; bumps whenever its layout changes.
+///
+/// Version 2 stopped storing the search text and the inverse sort ranks, which validation
+/// derives from the pack's names and permutations.
+pub const PACK_FORMAT_VERSION: u16 = 2;
 /// Envelope magic and envelope version, followed by the payload length as a little-endian `u64`.
 pub const PACK_MAGIC: &[u8; 8] = b"EU5LNG\0\x01";
 /// Largest accepted compressed pack, checked before decompression starts.
 pub const MAX_PACK_COMPRESSED_SIZE: u64 = 16 * 1024 * 1024;
-/// Largest accepted decompressed envelope, so a hostile frame cannot grow memory without limit.
-pub const MAX_PACK_DECOMPRESSED_SIZE: u64 = 64 * 1024 * 1024;
+/// Largest accepted decompressed envelope.
+///
+/// The committed packs expand to between 2.2 and 3.8 MB. A pack for `MAX_LOCATIONS` records,
+/// 3.5 times the committed count, would expand to between 19 and 27 MB, because location IDs
+/// above 65,535 take four bytes each instead of two; this leaves room for that and no more.
+/// Decoding can still allocate a multiple of the payload, as `docs/data-format.md` records,
+/// so the limit scales that worst case down; it does not remove it.
+pub const MAX_PACK_DECOMPRESSED_SIZE: u64 = 32 * 1024 * 1024;
 /// Longest accepted localized string in bytes; real labels are far shorter.
 pub const MAX_PACK_STRING_BYTES: usize = 1024;
 /// Directory, relative to the bundle directory, that holds pack files.
@@ -41,7 +50,11 @@ pub struct TrigramPosting {
     pub ids: Vec<LocationId>,
 }
 
-/// One column's ascending and descending permutations with their inverse ranks.
+/// One column's ascending and descending permutations.
+///
+/// Both directions are stored because reversing the ascending one would move nulls first and
+/// reverse the ID tie-break. Their inverse ranks are not stored: loading derives them in the
+/// pass that checks each permutation.
 #[derive(Clone, Debug, Decode, Encode, Eq, PartialEq)]
 pub struct StoredOrder {
     /// Column represented by both permutations.
@@ -50,19 +63,28 @@ pub struct StoredOrder {
     pub ascending: Vec<LocationId>,
     /// Descending IDs with nulls last and ID tie-breaks.
     pub descending: Vec<LocationId>,
-    /// Inverse of `ascending`, indexed by location ID.
-    pub ascending_ranks: Vec<u32>,
-    /// Inverse of `descending`, indexed by location ID.
-    pub descending_ranks: Vec<u32>,
 }
 
-/// Language-dependent query data shared by the English index section and every pack.
+/// English query data stored in the filter index.
 #[derive(Clone, Debug, Default, Decode, Encode, Eq, PartialEq)]
 pub struct StoredLanguageSection {
-    /// Per location: the folded localized name when it differs from the folded English name,
-    /// then the folded English name and the folded identifier, joined by NUL.
+    /// Per location: the folded English name and the folded identifier, joined by NUL.
     pub searchable: Vec<String>,
     /// Trigram postings over `searchable`, strictly increasing by key.
+    pub trigrams: Vec<TrigramPosting>,
+    /// Orders for [`LABEL_SORT_FIELDS`](super::LABEL_SORT_FIELDS), in that order.
+    pub orders: Vec<StoredOrder>,
+}
+
+/// Query data of one language pack.
+///
+/// The search text the postings index is not stored. For each location it is the folded
+/// localized name when that differs from the folded English name, then the folded English
+/// name and the folded identifier, joined by NUL; validation builds it from the pack's names
+/// and the dataset, which is the only way to know it belongs to them.
+#[derive(Clone, Debug, Default, Decode, Encode, Eq, PartialEq)]
+pub struct StoredPackSection {
+    /// Trigram postings over the search text, strictly increasing by key.
     pub trigrams: Vec<TrigramPosting>,
     /// Orders for [`LABEL_SORT_FIELDS`](super::LABEL_SORT_FIELDS), in that order.
     pub orders: Vec<StoredOrder>,
@@ -94,6 +116,6 @@ pub struct StoredLanguagePack {
     pub labels: Vec<PackLabel>,
     /// Non-fatal findings, such as unresolved references or missing labels.
     pub diagnostics: Vec<ImportDiagnostic>,
-    /// Search and label-sort data resolved with this pack's text.
-    pub section: StoredLanguageSection,
+    /// Search postings and label orders resolved with this pack's text.
+    pub section: StoredPackSection,
 }

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use super::progress::{ImportProgress, ImportStage, report};
 use crate::AppError;
 use crate::lang_pack::{
-    GameLanguage, ValidatedLanguagePack, import_pack, load_pack, pack_file_name, rebuild_pack,
-    validate_pack, write_pack,
+    GameLanguage, ValidatedLanguagePack, import_pack, load_pack, load_pack_for_rebuild,
+    pack_file_name, rebuild_pack, validate_pack, write_pack,
 };
 use crate::model::Dataset;
 use crate::steam::GameInstallation;
@@ -67,8 +67,9 @@ pub fn write_language_packs(
 /// Recomputes the section of every pack in `lang_dir` for this dataset's build and writes it
 /// back in place; languages without a pack file are skipped.
 ///
-/// Replacing the file is the purpose of a reindex, so packs are always overwritten. Returns
-/// the rewritten paths in schema order.
+/// Replacing the file is the purpose of a reindex, so packs are always overwritten. A pack of
+/// the previous schema is read too, which is how a schema step upgrades existing packs
+/// without the game installation. Returns the rewritten paths in schema order.
 pub fn reindex_language_packs(
     dataset: &Dataset,
     lang_dir: &Path,
@@ -81,7 +82,7 @@ pub fn reindex_language_packs(
         if !path.is_file() {
             continue;
         }
-        let rebuilt = rebuild_pack(dataset, load_pack(&path)?)?;
+        let rebuilt = rebuild_pack(dataset, load_pack_for_rebuild(&path)?)?;
         let validated = validate_pack(rebuilt, dataset, language)?;
         write_pack(&path, validated.stored(), true)?;
         written.push(path);
@@ -147,7 +148,7 @@ mod tests {
         let dataset = fixture();
         let mut stale = fixture_pack(&dataset);
         let expected = stale.clone();
-        stale.section.searchable.clear();
+        stale.section.orders.clear();
         let path = directory.join("ko.1.bitcode.zst");
         write_pack(&path, &stale, false)?;
         assert!(load_paired_pack(&dataset, &directory, GameLanguage::Korean).is_err());

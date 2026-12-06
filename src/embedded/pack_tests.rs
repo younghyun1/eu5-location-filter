@@ -8,7 +8,7 @@ use std::sync::Arc;
 use super::{language_pack, load};
 use crate::AppError;
 use crate::filter::{FilterEngine, FilterSet, SortField};
-use crate::lang_pack::{GameLanguage, decode_pack};
+use crate::lang_pack::{GameLanguage, decode_pack, encode_pack, rebuild_pack, validate_pack};
 use crate::model::Dataset;
 
 fn engine() -> Result<(Arc<Dataset>, FilterEngine), AppError> {
@@ -42,7 +42,7 @@ fn every_embedded_pack_decodes_validates_and_installs() -> Result<(), AppError> 
             eprintln!("{} pack is not embedded in this build", language.code());
             continue;
         };
-        let pack = engine.validate_language_pack(decode_pack(bytes)?, language)?;
+        let pack = validate_pack(decode_pack(bytes)?, &dataset, language)?;
         engine.install_language_pack(pack)?;
         assert_eq!(engine.active_language(), language);
         for field in SortField::ALL {
@@ -63,7 +63,7 @@ fn korean_pack_finds_localized_and_english_names() -> Result<(), AppError> {
         return Ok(());
     };
     let (dataset, mut engine) = engine()?;
-    let pack = engine.validate_language_pack(decode_pack(bytes)?, GameLanguage::Korean)?;
+    let pack = validate_pack(decode_pack(bytes)?, &dataset, GameLanguage::Korean)?;
     engine.install_language_pack(pack)?;
     assert!(
         keys_for(&engine, &dataset, "스톡")
@@ -88,8 +88,15 @@ fn committed_packs_rebuild_unchanged() -> Result<(), AppError> {
             continue;
         };
         let pack = decode_pack(bytes)?;
-        let rebuilt = crate::lang_pack::rebuild_pack(&dataset, pack.clone())?;
+        let rebuilt = rebuild_pack(&dataset, pack.clone())?;
         assert_eq!(rebuilt, pack, "{} pack changed on rebuild", language.code());
+        // Byte for byte as well: the committed file is exactly what the tool writes.
+        assert!(
+            encode_pack(&rebuilt)?.as_slice() == bytes,
+            "{} pack bytes changed on rebuild",
+            language.code()
+        );
+        eprintln!("{} pack: {} bytes", language.code(), bytes.len());
     }
     Ok(())
 }

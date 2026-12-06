@@ -2,7 +2,11 @@
 
 ## 0.1.0 - Unreleased
 
+- Stop storing what a reader can derive: index schema 7 and pack schema 2 drop the inverse sort ranks, and packs drop their search text, both of which loading now builds. The embedded index shrinks from 2,232,182 to 1,315,337 bytes and the ten language packs from 16.7 MB to 10.3 MB; query results are unchanged. Older external indexes and packs are rejected. `reindex --force` upgrades existing packs from their own text without the game installation. A site must deploy the browser package and its `lang/` files together, because pack file names do not carry the schema version.
+- Record the dataset's dictionary digest in the index and reject an index built from another import of the same build, which used to load and return stale search and sort results. A default test now checks that the committed index holds the search text and the sorted orders of the committed dataset.
 - Reject Paradox and Steam metadata files nested deeper than 64 levels with a parse error; such a file within the size limits used to overflow the stack and abort the process.
+- Replace every written file (location bundle, index, packs, fonts) through one verified temporary file and a single atomic rename. No `.bak` copy is made any more, and a failed write leaves the previous file untouched. The three bundle kinds share one envelope reader with uniform error messages.
+- Lower the decoder limits to 16 MiB for the location bundle, 48 MiB for the index and 32 MiB expanded for a pack, sized for the 100,000-location maximum, and check the declared payload length before reading the payload. The data-format document records how far bitcode decoding can still expand a hostile payload.
 - Measure the optimized browser package at 9.4 MB raw and 5.5 MB gzip, against 14.3 MB and 8.3 MB for the previous interface on the same data.
 - Ship the IBM Plex Sans and Mono faces unmodified and give every subset font its own family name, because the IBM Plex licence reserves the name for unmodified fonts.
 - Replace the Slint interface with iced 0.14 on desktop and in the browser (wgpu with a WebGL 2 fallback). The result grid and the checklists are custom widgets that draw only visible rows. Slint and its royalty-free licence attribution are removed; the About dialog lists iced, IBM Plex and Noto licences.
