@@ -38,6 +38,9 @@ pub(crate) struct Checklist<'a, Message, M> {
     pub(super) empty_text: &'a str,
     /// Toggle callback; without one the list still scrolls and moves focus but publishes nothing.
     pub(super) on_toggle: Option<OnToggle<'a, Message>>,
+    /// Revision of the rows; a new value means they were replaced and the list returns to its
+    /// top.
+    pub(super) revision: u64,
 }
 
 impl<'a, Message, M: ChecklistModel + 'a> Checklist<'a, Message, M> {
@@ -55,7 +58,17 @@ impl<'a, Message, M: ChecklistModel + 'a> Checklist<'a, Message, M> {
             id: None,
             empty_text: "",
             on_toggle: None,
+            revision: 0,
         }
+    }
+
+    /// Sets the revision of the rows. A value other than the one the list saw last means the
+    /// rows were replaced, even when their number stayed, so the list returns to its top. A
+    /// row source that never replaces its rows can leave it at zero.
+    #[must_use]
+    pub(crate) fn revision(mut self, revision: u64) -> Self {
+        self.revision = revision;
+        self
     }
 
     /// Sets the widget identifier.

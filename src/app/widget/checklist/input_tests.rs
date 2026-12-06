@@ -161,6 +161,20 @@ fn replaced_rows_return_the_list_to_its_top() {
 }
 
 #[test]
+fn rows_replaced_with_the_same_count_return_the_list_to_its_top() {
+    let mut state = ChecklistState::default();
+    let _ = send(&list(100), &mut state, wheel(-500.0), Some(ROW_3));
+    let moved_pointer = Event::Mouse(mouse::Event::CursorMoved { position: ROW_3 });
+    let _ = send(&list(100), &mut state, moved_pointer.clone(), Some(ROW_3));
+    assert!((state.offset - 500.0).abs() < 1e-3, "the same rows stay");
+    // Another query matched as many options as the last one, so only the revision shows that
+    // every row now holds another option.
+    let replaced = list(100).revision(1);
+    let _ = send(&replaced, &mut state, moved_pointer, Some(ROW_3));
+    assert!(state.offset.abs() < 1e-3, "{}", state.offset);
+}
+
+#[test]
 fn presses_focus_without_the_outline_and_presses_elsewhere_unfocus() {
     let list = list(100);
     let outside = Point::new(400.0, 400.0);
