@@ -26,7 +26,7 @@ No timestamps or machine paths are stored. Import order and recursive localizati
 
 Readers reject unknown schema versions, malformed envelopes, frames over the limits below, out-of-range symbols, duplicate identifiers or colors, and records beyond the configured location limit.
 
-Every writer (location bundle, index, language packs and fonts) writes `<name>.<process ID>.tmp` in the target's directory, syncs it, reads it back and checks it, and then renames it over the target. The rename replaces an existing file atomically, so the target always holds either the complete old file or the complete new one. No backup copy is made: moving the old file aside first would only add a moment in which the target does not exist. A failed write removes its temporary file and leaves the old file untouched; a killed process can leave its temporary file behind, which Git and every reader ignore.
+Every writer (location bundle, index, language packs, fonts and the font manifest) writes `<name>.<process ID>.tmp` in the target's directory, syncs it, reads it back and checks it, and then renames it over the target. The bundles and packs are checked by decoding and validating the copy; fonts and the manifest, whose content was verified in memory before the write, by comparing the copy byte for byte with what was written. The rename replaces an existing file atomically, so the target always holds either the complete old file or the complete new one. No backup copy is made: moving the old file aside first would only add a moment in which the target does not exist. A failed write removes its temporary file and leaves the old file untouched; a killed process can leave its temporary file behind, which Git and every reader ignore.
 
 ## Size limits
 

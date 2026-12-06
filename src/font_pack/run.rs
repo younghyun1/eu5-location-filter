@@ -15,7 +15,7 @@ use super::spec::{OUTPUTS, OutputSpec, PRIMARY_SANS_SOURCE, Plan};
 use super::subset::subset_font;
 use crate::AppError;
 use crate::lang_pack::MAX_PACK_COMPRESSED_SIZE;
-use crate::replace_file::replace_file;
+use crate::replace_file::{replace_file, same_bytes};
 
 /// Largest source font read; the biggest real source (IBM Plex Sans SC) is far below this.
 const MAX_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
@@ -43,7 +43,8 @@ struct Built {
 ///
 /// Nothing is written until all outputs have been built and verified, so a failure leaves the
 /// previous files and manifest untouched. Each file is replaced atomically through a synced
-/// temporary file, so an interrupted run never leaves a truncated font behind.
+/// temporary file that is read back and compared with the bytes that were verified, so an
+/// interrupted run or a write the disk cut short never leaves a truncated font behind.
 pub fn run(args: &FontPackArgs) -> Result<FontPackReport, AppError> {
     let mut embedded_text: Option<Gathered> = None;
     let mut built = Vec::with_capacity(OUTPUTS.len());
@@ -52,21 +53,23 @@ pub fn run(args: &FontPackArgs) -> Result<FontPackReport, AppError> {
     }
     fs::create_dir_all(&args.output_dir)
         .map_err(|source| AppError::io("create", &args.output_dir, source))?;
-    // Every output was verified in memory above, so the written copy needs no second check.
+    // Coverage was verified on the bytes in memory; reading the written copy back proves the
+    // file holds those bytes.
     for item in &built {
         replace_file(
             &args.output_dir.join(&item.report.name),
             &item.bytes,
-            |_| Ok(()),
+            same_bytes(&item.bytes),
         )?;
     }
     let report = FontPackReport {
         outputs: built.into_iter().map(|item| item.report).collect(),
     };
+    let manifest = render(&report);
     replace_file(
         &args.output_dir.join(MANIFEST_NAME),
-        render(&report).as_bytes(),
-        |_| Ok(()),
+        manifest.as_bytes(),
+        same_bytes(manifest.as_bytes()),
     )?;
     Ok(report)
 }
