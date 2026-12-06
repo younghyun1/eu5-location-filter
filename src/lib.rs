@@ -21,7 +21,7 @@ pub mod bundle_diff;
 pub mod embedded;
 pub mod error;
 pub mod filter;
-#[cfg(feature = "desktop")]
+#[cfg(feature = "font-tool")]
 pub mod font_pack;
 #[cfg(feature = "desktop")]
 pub mod import;

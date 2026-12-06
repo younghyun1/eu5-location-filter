@@ -1,6 +1,6 @@
 # Fonts
 
-This directory holds the font files that the application embeds (the IBM Plex faces and a small fallback face) or serves as lazily fetched packs (the script faces), plus `manifest.json`. The files are produced by the `fonts` subcommand from source fonts that are not stored in the repository. Nothing here is edited by hand.
+This directory holds the font files that the application embeds (the IBM Plex faces and a small fallback face) or serves as lazily fetched packs (the script faces), plus `manifest.json`. The files are produced by the `fonts` subcommand from source fonts that are not stored in the repository. Nothing here is edited by hand. The subcommand exists only in builds with the non-default `font-tool` feature, so the subsetting crates are not compiled into ordinary builds or the released executable.
 
 ## Source fonts
 
@@ -36,7 +36,7 @@ The output names are fixed. The five Plex names and `latin-fallback` are copied 
 Language packs must exist first, so run the import (which writes `assets/lang`) before this command.
 
 ```sh
-eu5-location-filter fonts --source-dir <directory with the source fonts>
+cargo run --locked --features font-tool -- fonts --source-dir <directory with the source fonts>
 ```
 
 The defaults are `--output-dir assets/fonts`, `--catalog-dir assets/i18n` and the global `--lang-dir`. Every output is built and verified before any file is written, so a failed run leaves the previous files unchanged. For each output the tool reads the written font's `cmap` and fails, listing the missing codepoints, when a required codepoint is absent. It also checks the source first, so a source font that lacks a script character is named directly. Packs larger than the 16 MiB fetch limit are rejected.

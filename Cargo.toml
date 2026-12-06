@@ -27,7 +27,11 @@ default = ["desktop"]
 # Native window, importer and command line. Native iced features (executor, software renderer,
 # X11 and Wayland) come from the non-wasm target table below, so no native feature combination
 # can miss them.
-desktop = ["dep:clap", "dep:iced", "dep:fontcull-klippa", "dep:fontcull-read-fonts", "dep:fontcull-skrifa", "dep:fontcull-write-fonts", "dep:png", "dep:ttf-parser"]
+desktop = ["dep:clap", "dep:iced", "dep:png"]
+# Maintainer-only `fonts` subcommand that regenerates assets/fonts from local source fonts. It
+# is not a default feature, so the subsetting crates stay out of ordinary builds and out of the
+# released executable.
+font-tool = ["desktop", "dep:fontcull-klippa", "dep:fontcull-read-fonts", "dep:fontcull-skrifa", "dep:fontcull-write-fonts", "dep:ttf-parser"]
 # Browser build; meaningful only on wasm32, where the wasm target table adds WebGL.
 web = ["dep:iced"]
 web-benchmark = ["web"]

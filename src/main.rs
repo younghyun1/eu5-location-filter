@@ -1,13 +1,14 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-//! Desktop entry point: the iced interface by default, plus offline import, reindex, diff and
-//! font-pack commands.
+//! Desktop entry point: the iced interface by default, plus offline import, reindex and diff
+//! commands, and the font-pack command in builds with the `font-tool` feature.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use eu5_location_filter::filter::FilterEngine;
+#[cfg(feature = "font-tool")]
 use eu5_location_filter::font_pack::{self, FontPackArgs};
 use eu5_location_filter::import::{self, ImportStage, ImportTargets, PackTargets};
 use eu5_location_filter::lang_pack::{GameLanguage, Labels, ValidatedLanguagePack};
@@ -74,7 +75,9 @@ enum Command {
         #[arg(long, value_delimiter = ',', value_parser = parse_language)]
         languages: Vec<GameLanguage>,
     },
-    /// Generate the lazy script font packs from local source fonts.
+    /// Generate the embedded faces and the lazy script font packs from local source fonts.
+    /// Only builds with the `font-tool` feature carry this command.
+    #[cfg(feature = "font-tool")]
     Fonts {
         /// Directory holding the source font files.
         #[arg(long)]
@@ -129,6 +132,7 @@ fn main() -> ExitCode {
             &languages,
             force,
         ),
+        #[cfg(feature = "font-tool")]
         Some(Command::Fonts {
             source_dir,
             output_dir,
@@ -265,6 +269,7 @@ fn run_import(
     Ok(())
 }
 
+#[cfg(feature = "font-tool")]
 fn run_fonts(
     source_dir: PathBuf,
     output_dir: PathBuf,
