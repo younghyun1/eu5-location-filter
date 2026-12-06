@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use eu5_location_filter::filter::FilterEngine;
 use eu5_location_filter::font_pack::{self, FontPackArgs};
-use eu5_location_filter::import::{self, ImportProgress, import_game};
+use eu5_location_filter::import::{self, ImportStage, ImportTargets, PackTargets};
 use eu5_location_filter::lang_pack::{GameLanguage, Labels, ValidatedLanguagePack};
 use eu5_location_filter::model::Dataset;
 use eu5_location_filter::{AppError, app, bundle_diff, index_storage, steam, storage};
@@ -152,16 +152,16 @@ fn parse_language(value: &str) -> Result<GameLanguage, String> {
         .map_err(|error| error.to_string())
 }
 
-fn print_progress(progress: ImportProgress) {
-    if progress.total > 0 {
-        eprintln!(
-            "{} ({}/{})",
-            progress.stage.label(),
-            progress.current,
-            progress.total
-        );
-    } else {
-        eprintln!("{}", progress.stage.label());
+/// Prints one line per reported stage with its position among all stages; pack progress adds
+/// how many packs are already written.
+fn print_progress(stage: ImportStage) {
+    let step = stage.ordinal() + 1;
+    let steps = ImportStage::COUNT;
+    match stage {
+        ImportStage::LanguagePack { done, total } => {
+            eprintln!("{} {done}/{total} ({step}/{steps})", stage.label());
+        }
+        _ => eprintln!("{} ({step}/{steps})", stage.label()),
     }
 }
 
@@ -243,28 +243,23 @@ fn run_import(
     force: bool,
 ) -> Result<(), AppError> {
     let installation = steam::discover(game_dir)?;
-    let stored = import_game(&installation, print_progress)?;
-    storage::write_dataset(data_file, &stored, force)?;
-    // Packs pair with the bundle exactly as it reads back from disk.
-    let dataset = storage::load_dataset(data_file)?;
-    let index = FilterEngine::build_stored_index(&dataset);
-    index.validate(&dataset)?;
-    index_storage::write_index(index_file, &index, force)?;
-    let packs = import::write_language_packs(
-        &installation,
-        &dataset,
-        languages,
-        lang_dir,
+    let targets = ImportTargets {
+        data_file,
+        index_file,
+        packs: Some(PackTargets {
+            lang_dir,
+            languages,
+        }),
         force,
-        print_progress,
-    )?;
+    };
+    let imported = import::import_bundles(&installation, &targets, print_progress)?;
     println!(
         "Imported {} locations from EU5 build {} into {} and {}, with {} language packs in {}",
-        dataset.stored.locations.len(),
-        dataset.stored.build_id,
+        imported.dataset.stored.locations.len(),
+        imported.dataset.stored.build_id,
         data_file.display(),
         index_file.display(),
-        packs.len(),
+        imported.packs.len(),
         lang_dir.display()
     );
     Ok(())

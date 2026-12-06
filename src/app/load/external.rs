@@ -3,11 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-use super::progress::{fraction, import_stage_text};
+use super::desktop::PREPARE_FRACTION;
+use super::progress::import_stage_text;
 use crate::app::i18n::Text;
 use crate::app::state::LaunchPaths;
-use crate::filter::{FilterEngine, StoredFilterIndex};
-use crate::import::import_game;
+use crate::filter::StoredFilterIndex;
+use crate::import::{ImportTargets, import_bundles};
 use crate::model::Dataset;
 use crate::{AppError, embedded, index_storage, steam, storage};
 
@@ -48,6 +49,10 @@ pub(super) fn load_or_import(
 
 /// Imports from the installation, writes both external bundles, and returns them as loaded
 /// back from disk so a write that cannot be read again fails here.
+///
+/// Every import stage, the two writes and the index build included, advances the bar within
+/// the share that precedes engine preparation, so the bar never moves back when the loader
+/// reports that last step.
 fn import_and_write(
     launch: &LaunchPaths,
     force: bool,
@@ -63,19 +68,19 @@ fn import_and_write(
         .clone()
         .unwrap_or_else(|| inferred_index_path(&data_path));
     let installation = steam::discover(launch.game_dir.as_deref())?;
-    let stored = import_game(&installation, |progress| {
+    let targets = ImportTargets {
+        data_file: &data_path,
+        index_file: &index_path,
+        packs: None,
+        force,
+    };
+    let imported = import_bundles(&installation, &targets, |stage| {
         report(
-            import_stage_text(progress.stage),
-            fraction(progress.current, progress.total),
+            import_stage_text(stage),
+            stage.fraction() * PREPARE_FRACTION,
         );
     })?;
-    storage::write_dataset(&data_path, &stored, force)?;
-    let dataset = storage::load_dataset(&data_path)?;
-    report(Text::LoadExternal, 0.0);
-    let index = FilterEngine::build_stored_index(&dataset);
-    index.validate(&dataset)?;
-    index_storage::write_index(&index_path, &index, force)?;
-    Ok((dataset, Some(index)))
+    Ok((imported.dataset, Some(imported.index)))
 }
 
 /// Index file beside `data_path`: `<stem>.indexes.bitcode.zst`.

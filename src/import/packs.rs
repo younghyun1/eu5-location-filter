@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::progress::{ImportProgress, ImportStage, report};
+use super::progress::ImportStage;
 use crate::AppError;
 use crate::lang_pack::{
     GameLanguage, ValidatedLanguagePack, import_pack, load_pack, load_pack_for_rebuild,
@@ -35,6 +35,7 @@ pub fn pack_path(lang_dir: &Path, language: GameLanguage, build_id: u64) -> Opti
 /// Imports, validates and writes the pack of every non-English language in `languages`.
 ///
 /// One failing language fails the whole call, because a release needs every pack it lists.
+/// Reports `ImportStage::LanguagePack` before each pack and once more when all are written.
 /// Returns the written paths in schema order.
 pub fn write_language_packs(
     installation: &GameInstallation,
@@ -42,16 +43,16 @@ pub fn write_language_packs(
     languages: &[GameLanguage],
     lang_dir: &Path,
     force: bool,
-    mut progress: impl FnMut(ImportProgress),
+    mut progress: impl FnMut(ImportStage),
 ) -> Result<Vec<PathBuf>, AppError> {
     let packed: Vec<GameLanguage> = selected_languages(languages)
         .into_iter()
         .filter(|language| !language.is_embedded())
         .collect();
-    let total = u64::try_from(packed.len()).unwrap_or(u64::MAX);
+    let total = u32::try_from(packed.len()).unwrap_or(u32::MAX);
     let mut written = Vec::with_capacity(packed.len());
-    for (done, language) in (0_u64..).zip(packed) {
-        report(&mut progress, ImportStage::LanguagePacks, done, total);
+    for (done, language) in (0_u32..).zip(packed) {
+        progress(ImportStage::LanguagePack { done, total });
         let Some(path) = pack_path(lang_dir, language, dataset.stored.build_id) else {
             continue;
         };
@@ -60,7 +61,7 @@ pub fn write_language_packs(
         write_pack(&path, validated.stored(), force)?;
         written.push(path);
     }
-    report(&mut progress, ImportStage::LanguagePacks, total, total);
+    progress(ImportStage::LanguagePack { done: total, total });
     Ok(written)
 }
 

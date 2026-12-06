@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::hierarchy::{self, RawHierarchy};
 use super::labels::{labelled_identifiers, requested_keys};
-use super::progress::{ImportProgress, ImportStage, report};
+use super::progress::ImportStage;
 use super::templates::{self, RawTemplate};
 use super::{colors, map_definition, population, ports, records, river_defines, rivers};
 use crate::AppError;
@@ -18,37 +18,36 @@ const MAX_DEFINITIONS_SIZE: u64 = 8 * 1024 * 1024;
 const MAX_COLORS_SIZE: u64 = 8 * 1024 * 1024;
 const MAX_PORTS_SIZE: u64 = 4 * 1024 * 1024;
 const MAX_DEFINES_SIZE: u64 = 1024 * 1024;
-/// Work units reported by the location import; `Complete` reports this value.
-const STEPS: u64 = 10;
 
 /// Imports all supported vanilla sources into a deterministic stored dataset.
 ///
-/// Language packs are not built here; they pair with the written bundle, so the caller builds
-/// them afterwards and reports `ImportStage::LanguagePacks` itself.
+/// Reports the reading and computing stages only. Nothing has been written when this returns,
+/// so it never reports `ImportStage::Complete`: the returned dataset is the signal that the
+/// in-memory import is done, and the caller that writes the bundles reports the rest.
 pub fn import_game(
     installation: &GameInstallation,
-    mut progress: impl FnMut(ImportProgress),
+    mut progress: impl FnMut(ImportStage),
 ) -> Result<StoredDataset, AppError> {
     let map = installation.map_data();
-    report(&mut progress, ImportStage::LocationTemplates, 0, STEPS);
+    progress(ImportStage::LocationTemplates);
     let template_path = map.join("location_templates.txt");
     let templates = templates::parse_templates(
         &template_path.display().to_string(),
         &read_limited(&template_path, MAX_TEMPLATES_SIZE)?,
     )?;
-    report(&mut progress, ImportStage::Hierarchy, 1, STEPS);
+    progress(ImportStage::Hierarchy);
     let hierarchy_path = map.join("definitions.txt");
     let mut hierarchy = hierarchy::parse_hierarchy(
         &hierarchy_path.display().to_string(),
         &read_limited(&hierarchy_path, MAX_DEFINITIONS_SIZE)?,
     )?;
-    report(&mut progress, ImportStage::MapColors, 2, STEPS);
+    progress(ImportStage::MapColors);
     let colors_path = map.join("named_locations").join("00_default.txt");
     let mut colors = colors::parse_colors(
         &colors_path.display().to_string(),
         &read_limited(&colors_path, MAX_COLORS_SIZE)?,
     )?;
-    report(&mut progress, ImportStage::Ports, 3, STEPS);
+    progress(ImportStage::Ports);
     let ports_path = map.join("ports.csv");
     let ports_bytes = read_limited(&ports_path, MAX_PORTS_SIZE)?;
     let ports_text = String::from_utf8(ports_bytes).map_err(|error| {
@@ -59,18 +58,18 @@ pub fn import_game(
         )
     })?;
     let ports = ports::parse_ports(&ports_text)?;
-    report(&mut progress, ImportStage::RiverSettings, 4, STEPS);
+    progress(ImportStage::RiverSettings);
     let river_defines_path = installation.river_defines();
     let river_widths = river_defines::parse_river_widths(
         &river_defines_path.display().to_string(),
         &read_limited(&river_defines_path, MAX_DEFINES_SIZE)?,
     )?;
-    report(&mut progress, ImportStage::StaticMapFactors, 5, STEPS);
+    progress(ImportStage::StaticMapFactors);
     let map_definition = map_definition::load(installation)?;
     let population_factors = population::load(installation, map_definition.equator_y)?;
     validate_source_coverage(&templates, &hierarchy, &colors, &ports)?;
 
-    report(&mut progress, ImportStage::Localization, 6, STEPS);
+    progress(ImportStage::Localization);
     let labelled = labelled_identifiers(&templates, &hierarchy)?;
     let requested: HashSet<String> = requested_keys(&templates, &labelled).into_iter().collect();
     let localization = read_localizations(
@@ -89,7 +88,7 @@ pub fn import_game(
         &localization,
     )?;
 
-    report(&mut progress, ImportStage::MapAndRivers, 7, STEPS);
+    progress(ImportStage::MapAndRivers);
     let river_scan = rivers::scan_rivers(
         &map.join("locations.png"),
         &map.join("rivers.png"),
@@ -100,7 +99,7 @@ pub fn import_game(
     for (record, river) in stored.locations.iter_mut().zip(river_scan.values) {
         record.river = river;
     }
-    report(&mut progress, ImportStage::PopulationCapacity, 8, STEPS);
+    progress(ImportStage::PopulationCapacity);
     population::calculate(&mut stored, &river_scan.center_y, &population_factors)?;
     records::resolve_ports(&mut stored.locations, &key_ids, &ports)?;
     if !colors.is_empty() {
@@ -115,7 +114,6 @@ pub fn import_game(
             count: u32::try_from(river_scan.unknown_pixels).unwrap_or(u32::MAX),
         });
     }
-    report(&mut progress, ImportStage::Complete, STEPS, STEPS);
     Ok(stored)
 }
 
