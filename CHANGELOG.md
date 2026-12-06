@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Open the About links in the default browser on Windows. The opener was `xdg-open` on every system except macOS, so the three links did nothing there.
 - Ignore Ctrl+F while a drawer is still sliding out. The browser's search field is hidden until the slide ends, so the key used to close an open menu and then focus nothing.
 - Apply the first palette from the host page at once. It used to be mixed in from the built-in dark palette, so a light page drew dark and then half-mixed frames when its first message arrived.
 - Apply a shared link after the language pack of the page language has loaded or failed, not against the English names first. A link with a search in Korean, Japanese or another pack language used to lose its selected location, and the page address was then rewritten without it.

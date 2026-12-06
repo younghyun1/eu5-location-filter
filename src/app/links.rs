@@ -39,8 +39,9 @@ impl Link {
     }
 }
 
-/// Opens a link: on desktop with the platform opener (`xdg-open` on Linux, `open` on macOS),
-/// in the browser with `window.open(url, "_blank")`, which the frame sandbox allows as a popup.
+/// Opens a link: on desktop with the platform opener (`open` on macOS, `rundll32` with the
+/// URL protocol handler on Windows, `xdg-open` elsewhere), in the browser with
+/// `window.open(url, "_blank")`, which the frame sandbox allows as a popup.
 ///
 /// # Errors
 ///
@@ -59,16 +60,16 @@ fn open_url(url: &str) -> Result<(), AppError> {
 /// lived thread, so the update loop never blocks and the child never lingers as a zombie.
 #[cfg(feature = "desktop")]
 fn open_url(url: &str) -> Result<(), AppError> {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     if !url.starts_with("https://") {
         return Err(AppError::Ui(format!(
             "refusing to open a non-HTTPS link: {url}"
         )));
     }
-    let program = opener_program();
-    let mut child = Command::new(program)
-        .arg(url)
+    let mut command = opener_command(Opener::host(), url);
+    let program = command.get_program().to_string_lossy().into_owned();
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -88,13 +89,58 @@ fn open_url(url: &str) -> Result<(), AppError> {
     }
 }
 
-/// Program that opens a URL with the default browser.
+/// How a desktop system opens a URL with its default browser.
 #[cfg(feature = "desktop")]
-const fn opener_program() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Opener {
+    /// `open <url>`.
+    MacOs,
+    /// `rundll32 url.dll,FileProtocolHandler <url>`.
+    Windows,
+    /// `xdg-open <url>`, on Linux and other Unix desktops.
+    Xdg,
+}
+
+#[cfg(feature = "desktop")]
+impl Opener {
+    /// The opener of the system this build runs on.
+    const fn host() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "windows") {
+            Self::Windows
+        } else {
+            Self::Xdg
+        }
+    }
+}
+
+/// Command that opens `url`. The URL is always one argument of a program started directly, so
+/// no shell ever parses it.
+#[cfg(feature = "desktop")]
+fn opener_command(opener: Opener, url: &str) -> std::process::Command {
+    use std::process::Command;
+
+    match opener {
+        Opener::MacOs => {
+            let mut command = Command::new("open");
+            command.arg(url);
+            command
+        }
+        Opener::Windows => {
+            // Windows has no opener program on the path. `cmd /C start` would work but parses
+            // its argument as a command line, where an `&` in a URL starts a second command,
+            // and it flashes a console window. The URL protocol handler of `url.dll`, run
+            // through `rundll32`, takes the URL as it is and has no window of its own.
+            let mut command = Command::new("rundll32");
+            command.args(["url.dll,FileProtocolHandler", url]);
+            command
+        }
+        Opener::Xdg => {
+            let mut command = Command::new("xdg-open");
+            command.arg(url);
+            command
+        }
     }
 }
 
@@ -128,9 +174,65 @@ mod tests {
         }
     }
 
+    /// Program and arguments of the command an opener builds for `url`.
+    #[cfg(feature = "desktop")]
+    fn command_line(opener: super::Opener, url: &str) -> Vec<String> {
+        let command = super::opener_command(opener, url);
+        std::iter::once(command.get_program())
+            .chain(command.get_args())
+            .map(|part| part.to_string_lossy().into_owned())
+            .collect()
+    }
+
     #[cfg(feature = "desktop")]
     #[test]
-    fn desktop_opener_is_a_known_program() {
-        assert!(matches!(super::opener_program(), "open" | "xdg-open"));
+    fn each_system_opens_a_url_with_its_own_program() {
+        use super::Opener;
+
+        let url = Link::Website.url();
+        assert_eq!(command_line(Opener::MacOs, url), ["open", url]);
+        assert_eq!(command_line(Opener::Xdg, url), ["xdg-open", url]);
+        assert_eq!(
+            command_line(Opener::Windows, url),
+            ["rundll32", "url.dll,FileProtocolHandler", url]
+        );
+    }
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn the_host_opener_matches_the_build_target() {
+        use super::Opener;
+
+        let expected = if cfg!(target_os = "macos") {
+            Opener::MacOs
+        } else if cfg!(target_os = "windows") {
+            Opener::Windows
+        } else {
+            Opener::Xdg
+        };
+        assert_eq!(Opener::host(), expected);
+        // The program for this target is the first word of what would be started.
+        let program = match expected {
+            Opener::MacOs => "open",
+            Opener::Windows => "rundll32",
+            Opener::Xdg => "xdg-open",
+        };
+        let line = command_line(Opener::host(), Link::Github.url());
+        assert_eq!(line.first().map(String::as_str), Some(program));
+    }
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn link_urls_need_no_quoting_on_a_command_line() {
+        // `rundll32` reads the rest of its command line raw, so a URL that the process
+        // launcher had to quote would reach the handler with the quotes in it.
+        for link in Link::ALL {
+            assert!(
+                link.url()
+                    .bytes()
+                    .all(|byte| byte.is_ascii_graphic() && byte != b'"'),
+                "{link:?}"
+            );
+        }
     }
 }
