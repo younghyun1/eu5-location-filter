@@ -138,7 +138,12 @@ pub(super) fn font_loaded(
             app.packs.set_font(pack, FontPackState::Loaded);
             // Text the grid and checklists already drew without this face must be reshaped.
             crate::app::theme::note_font_registered();
-            clear_notice(app, &[Notice::FontPack]);
+            // The bar has one font notice for every pack, and a request for the previous
+            // locale's face can finish after the current locale's face failed. The notice
+            // stays while the face the current locale needs is failing.
+            if !current_font_failed(app) {
+                clear_notice(app, &[Notice::FontPack]);
+            }
         }
         // A registered face stays registered whatever a second answer for the same pack says.
         Err(_late) if app.packs.font(pack) == FontPackState::Loaded => {}
@@ -149,6 +154,13 @@ pub(super) fn font_loaded(
         }
     }
     Task::none()
+}
+
+/// Whether the font pack the current locale needs has failed.
+fn current_font_failed(app: &App) -> bool {
+    app.locale
+        .font_pack()
+        .is_some_and(|pack| matches!(app.packs.font(pack), FontPackState::Failed(_)))
 }
 
 /// Clears the pending mark and decides whether a result is still wanted: the locale may have
