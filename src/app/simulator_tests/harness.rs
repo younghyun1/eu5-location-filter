@@ -18,6 +18,7 @@ use iced_test::{Error as SimulatorError, Simulator};
 use super::fixture;
 use crate::AppError;
 use crate::app::context::Platform;
+use crate::app::headless;
 use crate::app::i18n::{Locale, Text};
 use crate::app::message::Message;
 use crate::app::panes::controls::counted;
@@ -87,7 +88,9 @@ impl Harness {
 
     /// A simulator over the current view, sized like the application's viewport.
     pub(super) fn ui(&self) -> Ui<'_> {
-        Simulator::with_size(Settings::default(), self.app.viewport, view(&self.app))
+        headless::serialized(|| {
+            Simulator::with_size(Settings::default(), self.app.viewport, view(&self.app))
+        })
     }
 
     /// Runs `script` against a fresh simulator and returns the messages it published, without
@@ -138,11 +141,13 @@ pub(super) struct Kept {
 impl Kept {
     /// An empty tree and a headless renderer.
     pub(super) fn new() -> Result<Self, AppError> {
-        let renderer = block_on(<iced::Renderer as Headless>::new(
-            crate::app::theme::SANS,
-            Settings::default().default_text_size,
-            None,
-        ));
+        let renderer = headless::serialized(|| {
+            block_on(<iced::Renderer as Headless>::new(
+                crate::app::theme::SANS,
+                Settings::default().default_text_size,
+                None,
+            ))
+        });
         match renderer {
             Some(renderer) => Ok(Self {
                 renderer,

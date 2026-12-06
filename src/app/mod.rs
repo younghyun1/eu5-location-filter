@@ -8,6 +8,8 @@
 
 mod context;
 mod handoff;
+#[cfg(all(test, not(target_family = "wasm")))]
+mod headless;
 #[cfg(all(feature = "web", target_family = "wasm"))]
 pub(crate) mod host;
 mod i18n;

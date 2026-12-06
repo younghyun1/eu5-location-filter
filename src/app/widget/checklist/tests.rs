@@ -177,6 +177,7 @@ mod simulator {
     use iced::{Element, Font};
 
     use super::Rows;
+    use crate::app::headless;
     use crate::app::widget::checklist::Checklist;
 
     #[derive(Clone, Debug, PartialEq)]
@@ -195,7 +196,7 @@ mod simulator {
 
     #[test]
     fn click_toggles_the_option_under_the_pointer() -> Result<(), iced_test::Error> {
-        let mut ui = iced_test::simulator(list());
+        let mut ui = headless::serialized(|| iced_test::simulator(list()));
         let _ = ui.click("Beta")?;
         let messages: Vec<TestMessage> = ui.into_messages().collect();
         assert_eq!(messages, vec![TestMessage::Toggle(1, false)]);
@@ -204,7 +205,7 @@ mod simulator {
 
     #[test]
     fn arrows_and_space_toggle_the_active_option() -> Result<(), iced_test::Error> {
-        let mut ui = iced_test::simulator(list());
+        let mut ui = headless::serialized(|| iced_test::simulator(list()));
         let _ = ui.click("Alpha")?;
         let _ = ui.tap_key(Named::ArrowDown);
         let _ = ui.tap_key(Named::ArrowDown);
@@ -225,7 +226,7 @@ mod simulator {
 
     #[test]
     fn keys_without_focus_do_nothing() {
-        let mut ui = iced_test::simulator(list());
+        let mut ui = headless::serialized(|| iced_test::simulator(list()));
         let _ = ui.tap_key(Named::Space);
         assert_eq!(ui.into_messages().count(), 0);
     }
