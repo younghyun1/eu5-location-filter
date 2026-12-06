@@ -72,6 +72,8 @@ impl<Message, M: ChecklistModel> Widget<Message, iced::Theme, iced::Renderer>
         let bounds = layout.bounds();
         let state = tree.state.downcast_mut::<ChecklistState>();
         operation.focusable(self.id.as_ref(), bounds, state);
+        // Lets `ReleaseFinger` end a touch whose lift a layer above captured.
+        operation.custom(self.id.as_ref(), bounds, state);
 
         let count = self.model.row_count();
         let geometry = Geometry::new(bounds, self.row_height, count, self.direction.is_rtl());

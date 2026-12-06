@@ -81,6 +81,8 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for ResultGrid<'_, Me
         let state = tree.state.downcast_mut::<GridState>();
         let bounds = layout.bounds();
         operation.focusable(self.id.as_ref(), bounds, state);
+        // Lets `ReleaseFinger` end a touch gesture whose lift a layer above captured.
+        operation.custom(self.id.as_ref(), bounds, state);
         let metrics = Metrics::new(self, bounds, state);
         report::visible_text(self, state, &metrics, operation);
     }

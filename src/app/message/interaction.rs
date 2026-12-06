@@ -2,6 +2,7 @@
 
 use iced::Size;
 use iced::time::Instant;
+use iced::touch::Finger;
 
 use super::host::HostMessage;
 use super::load::LoadMessage;
@@ -41,6 +42,9 @@ pub(crate) enum Message {
     WindowResized(Size),
     /// One animation frame while a palette fade or drawer slide runs.
     Frame(Instant),
+    /// A finger lifted or was lost anywhere in the window, whether or not a widget captured
+    /// the event; ends any gesture that finger still holds in a widget that did not see it.
+    FingerEnded(Finger),
 }
 
 /// Filter rail and header search input.

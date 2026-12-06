@@ -74,6 +74,16 @@ pub(crate) struct ChecklistState {
     pub(crate) widths: WidthMemo,
 }
 
+impl ChecklistState {
+    /// Ends the touch `finger` holds without tapping, for a lift that a layer above the list
+    /// captured before the list could see it. A thumb drag stays.
+    pub(crate) fn release_finger(&mut self, finger: Finger) {
+        if self.gesture.is_held_by_finger(finger) {
+            self.gesture = Gesture::Idle;
+        }
+    }
+}
+
 impl Focusable for ChecklistState {
     fn is_focused(&self) -> bool {
         self.focus.is_focused()

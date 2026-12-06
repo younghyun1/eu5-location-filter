@@ -73,6 +73,16 @@ impl SplitterState {
     }
 }
 
+impl SplitterState {
+    /// Ends the drag `finger` holds, for a lift that a layer above the splitter captured before
+    /// the splitter could see it. A mouse drag stays.
+    pub(crate) fn release_finger(&mut self, finger: Finger) {
+        if self.drag.is_held_by_finger(finger) {
+            self.drag = Drag::Idle;
+        }
+    }
+}
+
 impl Focusable for SplitterState {
     fn is_focused(&self) -> bool {
         self.focus.is_focused()

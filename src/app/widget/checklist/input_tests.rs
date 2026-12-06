@@ -2,6 +2,7 @@
 //! gesture, focus from presses, rows that were replaced, and toggles without a message.
 
 use iced::advanced::Shell;
+use iced::advanced::widget::Operation;
 use iced::mouse::{self, Cursor, ScrollDelta};
 use iced::touch::{self, Finger};
 use iced::{Event, Point, Rectangle};
@@ -10,6 +11,7 @@ use super::list::Checklist;
 use super::model::ChecklistModel;
 use super::state::{ChecklistState, Gesture};
 use super::tests::Rows;
+use crate::app::widget::ReleaseFinger;
 use crate::app::widget::focus::Focus;
 
 /// Seven rows of 28 px, so longer lists scroll.
@@ -179,6 +181,28 @@ fn presses_focus_without_the_outline_and_presses_elsewhere_unfocus() {
     assert_eq!(state.focus, Focus::Pointer);
     let _ = send(&list, &mut state, press, Some(outside));
     assert_eq!(state.focus, Focus::None);
+}
+
+#[test]
+fn a_lift_the_list_never_saw_is_ended_by_the_release_operation_without_a_tap() {
+    let list = list(100);
+    let mut state = ChecklistState::default();
+    let _ = send(&list, &mut state, pressed(1, ROW_3), None);
+    // A second finger is refused while finger 1 still counts as down.
+    let _ = send(&list, &mut state, pressed(2, ROW_3), None);
+    assert!(send(&list, &mut state, lifted(2, ROW_3), None).is_empty());
+
+    ReleaseFinger(Finger(1)).custom(None, BOUNDS, &mut state);
+    assert_eq!(
+        state.gesture,
+        Gesture::Idle,
+        "ended, and no row was toggled"
+    );
+    let _ = send(&list, &mut state, pressed(2, ROW_3), None);
+    assert_eq!(
+        send(&list, &mut state, lifted(2, ROW_3), None),
+        [Toggled(3, true)]
+    );
 }
 
 /// Rows whose option index names nothing, as a row past the end of a facet's options does.

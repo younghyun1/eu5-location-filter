@@ -72,6 +72,8 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Splitter<'_, Mess
     ) {
         let state = tree.state.downcast_mut::<SplitterState>();
         operation.focusable(self.id.as_ref(), layout.bounds(), state);
+        // Lets `ReleaseFinger` end a touch drag whose lift a layer above captured.
+        operation.custom(self.id.as_ref(), layout.bounds(), state);
     }
 
     fn update(

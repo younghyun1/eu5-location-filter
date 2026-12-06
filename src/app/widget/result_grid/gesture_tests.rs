@@ -2,14 +2,16 @@
 //! gesture continues or ends it.
 
 use iced::Point;
+use iced::advanced::widget::Operation;
 use iced::mouse::{self, Button};
 use iced::touch::Finger;
 
 use super::state::{Gesture, GridState, Pointer};
 use super::test_bench::{
-    BODY, Bench, FIRST_EDGE, Published, lifted, mouse_event, moved, pressed, touch_event,
+    BODY, BOUNDS, Bench, FIRST_EDGE, Published, lifted, mouse_event, moved, pressed, touch_event,
 };
 use crate::app::view_model::ColumnId;
+use crate::app::widget::ReleaseFinger;
 use crate::model::LocationId;
 
 #[test]
@@ -69,6 +71,33 @@ fn a_second_finger_does_not_replace_a_touch_scroll() {
     assert_eq!(
         touch_event(&grid, &mut state, lifted(1, BODY)),
         [Published::Select(LocationId(0))]
+    );
+}
+
+#[test]
+fn a_lift_the_grid_never_saw_is_ended_by_the_release_operation() {
+    let bench = Bench::new(100);
+    let grid = bench.grid(None);
+    let mut state = GridState::default();
+    let _ = touch_event(&grid, &mut state, pressed(1, BODY));
+    // Finger 1's lift went to a pressed button above the grid. Until something ends its
+    // gesture, every other pointer is refused.
+    let row_2 = Point::new(BODY.x, BODY.y + 64.0);
+    let press = mouse::Event::ButtonPressed(Button::Left);
+    let release = mouse::Event::ButtonReleased(Button::Left);
+    assert!(mouse_event(&grid, &mut state, press, row_2).is_empty());
+    let _ = mouse_event(&grid, &mut state, release, row_2);
+    let _ = touch_event(&grid, &mut state, pressed(2, row_2));
+    assert!(touch_event(&grid, &mut state, lifted(2, row_2)).is_empty());
+
+    // Another finger's report ends nothing; finger 1's ends its gesture, and presses work again.
+    ReleaseFinger(Finger(2)).custom(None, BOUNDS, &mut state);
+    assert!(state.gesture.is_held_by_finger(Finger(1)));
+    ReleaseFinger(Finger(1)).custom(None, BOUNDS, &mut state);
+    assert_eq!(state.gesture, Gesture::Idle);
+    assert_eq!(
+        mouse_event(&grid, &mut state, press, row_2),
+        [Published::Select(LocationId(2))]
     );
 }
 

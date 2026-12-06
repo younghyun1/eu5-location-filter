@@ -176,6 +176,16 @@ pub(crate) struct GridState {
     pub(crate) widths: WidthMemo,
 }
 
+impl GridState {
+    /// Ends the gesture `finger` holds, for a lift that a layer above the grid captured before
+    /// the grid could see it. A gesture of another pointer stays.
+    pub(crate) fn release_finger(&mut self, finger: Finger) {
+        if self.gesture.is_held_by_finger(finger) {
+            self.gesture = Gesture::Idle;
+        }
+    }
+}
+
 impl Focusable for GridState {
     fn is_focused(&self) -> bool {
         self.focus.is_focused()
