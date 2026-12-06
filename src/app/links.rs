@@ -18,7 +18,7 @@ impl Link {
     /// Every link in dialog order.
     pub(crate) const ALL: [Self; 3] = [Self::Github, Self::Website, Self::Linkedin];
 
-    /// Target URL, unchanged from the previous interface.
+    /// Target URL; always HTTPS, which both openers require.
     #[must_use]
     pub(crate) const fn url(self) -> &'static str {
         match self {

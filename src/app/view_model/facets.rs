@@ -2,34 +2,34 @@
 
 use crate::app::i18n::Text;
 
-/// A facet group, in rail order. Replaces the string field names of the previous interface.
+/// A facet group, in rail order. Each names the `FilterSet` field its options select into.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) enum FacetId {
     /// `FilterSet::kinds` group.
     Kind,
-    /// `FilterSet::continent` group.
+    /// `FilterSet::continents` group.
     Continent,
-    /// `FilterSet::subcontinent` group.
+    /// `FilterSet::subcontinents` group.
     Subcontinent,
-    /// `FilterSet::region` group.
+    /// `FilterSet::regions` group.
     Region,
-    /// `FilterSet::area` group.
+    /// `FilterSet::areas` group.
     Area,
-    /// `FilterSet::province` group.
+    /// `FilterSet::provinces` group.
     Province,
-    /// `FilterSet::topography` group.
+    /// `FilterSet::topographies` group.
     Topography,
     /// `FilterSet::vegetation` group.
     Vegetation,
-    /// `FilterSet::climate` group.
+    /// `FilterSet::climates` group.
     Climate,
-    /// `FilterSet::religion` group.
+    /// `FilterSet::religions` group.
     Religion,
-    /// `FilterSet::culture` group.
+    /// `FilterSet::cultures` group.
     Culture,
-    /// `FilterSet::raw_material` group.
+    /// `FilterSet::raw_materials` group.
     RawMaterial,
-    /// `FilterSet::modifier` group.
+    /// `FilterSet::modifiers` group.
     Modifier,
     /// `FilterSet::coastal` group.
     Coastal,

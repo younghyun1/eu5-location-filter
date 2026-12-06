@@ -40,9 +40,6 @@ pub(crate) enum CellTone {
     /// Primary text.
     #[default]
     Ink,
-    /// Secondary text.
-    #[cfg_attr(not(test), allow(dead_code))]
-    Muted,
     /// Food-producing raw material.
     Food,
     /// Gold or silver raw material.
@@ -286,7 +283,6 @@ impl Digits {
 pub(crate) fn tone_color(palette: Palette, tone: CellTone) -> Color {
     match tone {
         CellTone::Ink => palette.ink,
-        CellTone::Muted => palette.ink_muted,
         CellTone::Food => palette.food(),
         CellTone::Precious => palette.precious(),
         CellTone::River => palette.river_cell(),

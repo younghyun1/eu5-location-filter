@@ -1,5 +1,5 @@
-//! Facet selection against `FilterSet` with typed option values; ported from the previous
-//! interface's string-keyed checkbox mapping.
+//! Facet selection against `FilterSet` with typed option values: each facet reads and writes
+//! one set of the filter, and a value of the wrong type for a facet is ignored.
 
 use std::collections::HashSet;
 use std::hash::Hash;

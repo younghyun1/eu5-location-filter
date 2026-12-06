@@ -14,7 +14,7 @@ fn cell(location: u32, column: ColumnId) -> (String, CellTone) {
     let mut buffer = String::from("stale text that must be replaced");
     let tone = match data.location(LocationId(location)) {
         Some(record) => write_cell(&mut buffer, &context, record, column),
-        None => CellTone::Muted,
+        None => CellTone::Ink,
     };
     (buffer, tone)
 }
@@ -238,7 +238,6 @@ fn tone_colors_come_from_the_palette() {
     let palette: Palette = PALETTE_LIGHT;
     assert_eq!(palette.mode, Mode::Light);
     assert_eq!(tone_color(palette, CellTone::Ink), palette.ink);
-    assert_eq!(tone_color(palette, CellTone::Muted), palette.ink_muted);
     assert_eq!(tone_color(palette, CellTone::Food), palette.ok);
     assert_eq!(tone_color(palette, CellTone::Precious), palette.accent);
     assert_eq!(tone_color(palette, CellTone::River), palette.accent_strong);

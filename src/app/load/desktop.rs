@@ -1,6 +1,6 @@
 //! Desktop loading on dedicated threads reporting through channels: embedded bundles, external
-//! bundles, import and rebuild (the previous worker's logic), and embedded language and font
-//! packs. Thread spawn failures are reported as load failures, never unwrapped.
+//! bundles, import and rebuild, and embedded language and font packs. Thread spawn failures
+//! are reported as load failures, never unwrapped.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;

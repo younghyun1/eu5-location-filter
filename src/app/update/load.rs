@@ -78,7 +78,7 @@ fn begin(app: &mut App, launch: &LaunchPaths, force: bool) -> Task<Message> {
 }
 
 /// Desktop Retry and Rebuild from the error card. A typed installation directory overrides
-/// the command-line one for this attempt only; an empty field falls back to it, as before.
+/// the command-line one for this attempt only; an empty field falls back to it.
 fn restart(app: &mut App, force: bool) -> Task<Message> {
     if !app.platform.has_desktop_controls() || !matches!(app.phase, Phase::Failed(_)) {
         return Task::none();

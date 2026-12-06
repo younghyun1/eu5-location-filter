@@ -115,7 +115,7 @@ The document sets `<meta name="color-scheme" content="light dark">` and leaves t
 
 ### Startup order
 
-1. Define `globalThis.cyhdevEu5ReportState` and `globalThis.cyhdevEu5FetchAsset` (below). They must exist before `init()`, because the application may call them during startup.
+1. Define the four globals the application imports: `globalThis.cyhdevEu5ReportState`, `globalThis.cyhdevEu5FetchAsset`, `globalThis.cyhdevEu5SearchOverlay` and `globalThis.cyhdevEu5FocusSearch` (below). They must exist before `init()`, because the application may call them during startup.
 2. Register the `message` listener. Until the exports are callable it validates and keeps only the latest valid host message.
 3. Check for a renderer: `navigator.gpu.requestAdapter()` resolving to an adapter within 3 seconds, or else a non-null `getContext("webgl2")` on a detached canvas, whose context is released through `WEBGL_lose_context`. A `navigator.gpu` object alone does not prove an adapter exists.
 4. If neither renderer is available, show `eu5-error` with "This viewer needs WebGPU or WebGL 2, and this browser provides neither." and stop: no `init()`, no ready.
@@ -129,12 +129,14 @@ Applying a host message calls the exports in this fixed order: `set_locale`, `se
 
 ### Imported functions
 
-The application imports two plain globals instead of `inline_js`, so `wasm-pack` emits no `pkg/snippets/` files and staging keeps its fixed file list.
+The application imports four plain globals instead of `inline_js`, so `wasm-pack` emits no `pkg/snippets/` files and staging keeps its fixed file list. The last two belong to the [search field](#search-field), which is internal to the frame.
 
 | Global | Signature | Behaviour |
 | --- | --- | --- |
 | `cyhdevEu5ReportState` | `(state: string) => void` | Validates length and charset, debounces for 250 ms, drops a repeat of the last posted value, and posts `cyhdev:eu5-state`. Synchronous, never throws, never calls back into WebAssembly. A no-op when standalone. |
 | `cyhdevEu5FetchAsset` | `(path: string, maxBytes: number) => Promise<Uint8Array>` | Fetches one pack relative to the document and resolves its bytes; rejects with an `Error` on any failure. Never calls back into WebAssembly. |
+| `cyhdevEu5SearchOverlay` | `(visible: boolean, x: number, y: number, width: number, height: number, text: string, placeholder: string, rtl: boolean) => void` | Hides the search field when `visible` is false; otherwise places it, sets its placeholder, accessible label and direction, sets its value unless a composition is in progress, and shows it. Synchronous, never throws, never calls back into WebAssembly. |
+| `cyhdevEu5FocusSearch` | `() => void` | Focuses the search field and selects its text in a microtask, after the current call has returned; does nothing while the field is hidden. Never throws. |
 
 ### Lazily fetched assets
 
@@ -168,8 +170,9 @@ Exports are `#[wasm_bindgen]` functions compiled only for `feature = "web"` on `
 | `pub fn set_locale(tag: &str) -> bool` | `locale` | `true` for one of the 27 tags (exact, case-sensitive). Any other tag applies `en-US` and returns `false`. |
 | `pub fn set_reduced_motion(reduced: bool)` | `reducedMotion` | No validation needed. |
 | `pub fn apply_view_state(text: &str) -> bool` | `viewState` | `false` and no change when the string is empty, longer than 2,000 characters, outside the charset, or not version `s1`. Otherwise `true`; field and item errors drop only that field or item. |
+| `pub fn set_search_text(text: &str) -> bool` | the value of the search field, on every `input` event and at the end of a composition | `false` and no change when the text is longer than 256 UTF-8 bytes, which the host script has already truncated to. Otherwise `true`. Not part of a host message: only the frame's own search field calls it. |
 
-Imports, declared in an `extern "C"` block without a `module` attribute so the generated glue refers to them as globals. The host script defines both before `init()`, so the lookup succeeds whether the glue resolves them at instantiation or at call time:
+Imports, declared in an `extern "C"` block without a `module` attribute so the generated glue refers to them as globals. The host script defines all four before `init()`, so the lookup succeeds whether the glue resolves them at instantiation or at call time:
 
 ```rust
 #[wasm_bindgen]
@@ -179,12 +182,27 @@ extern "C" {
 
     #[wasm_bindgen(catch, js_name = cyhdevEu5FetchAsset)]
     fn fetch_asset(path: &str, max_bytes: u32) -> Result<js_sys::Promise, JsValue>;
+
+    #[wasm_bindgen(catch, js_name = cyhdevEu5SearchOverlay)]
+    fn search_overlay(
+        visible: bool,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        text: &str,
+        placeholder: &str,
+        rtl: bool,
+    ) -> Result<(), JsValue>;
+
+    #[wasm_bindgen(catch, js_name = cyhdevEu5FocusSearch)]
+    fn focus_search() -> Result<(), JsValue>;
 }
 ```
 
-`catch` turns a missing global or a thrown exception into `Err`, which the application ignores for reports and treats as a failed load for assets.
+`catch` turns a missing global or a thrown exception into `Err`, which the application ignores for reports and for the search field, and treats as a failed load for assets.
 
-**Before the application has loaded.** The exports can run before the iced application has booted and before the dataset has decoded. Each one stores its validated value in a fixed slot (palette, locale, motion, view state), where a later call replaces an earlier one, and wakes the application's host subscription. Palette, locale and motion are read once at boot, so the first frame already uses them, and then on every wake. A queued view state is applied once the dataset and its facet option lists are ready and, when the locale shows game text from a language pack that is still loading, once that pack is installed or has failed: a search written in that language matches nothing in the English text, so applying the string earlier would empty the result and drop the selected location with it. The view state then replaces the whole filter, sort and selection state. While it waits, the application shows its default view and reports nothing, so the parent keeps the link in its address. The slots hold at most one value each, so nothing grows with the number of messages.
+**Before the application has loaded.** The exports can run before the iced application has booted and before the dataset has decoded. Each one stores its validated value in a fixed slot (palette, locale, motion, view state, search text), where a later call replaces an earlier one, and wakes the application's host subscription. Palette, locale and motion are read once at boot, so the first frame already uses them, and then on every wake. A queued view state is applied once the dataset and its facet option lists are ready and, when the locale shows game text from a language pack that is still loading, once that pack is installed or has failed: a search written in that language matches nothing in the English text, so applying the string earlier would empty the result and drop the selected location with it. The view state then replaces the whole filter, sort and selection state. While it waits, the application shows its default view and reports nothing, so the parent keeps the link in its address. The slots hold at most one value each, so nothing grows with the number of messages.
 
 **Reporting.** The application calls `report_view_state` from its update loop, never from inside an export, once reporting is enabled (dataset ready, host connected, and no view state waiting to be applied) and whenever the canonical string differs from the last one it reported.
 
