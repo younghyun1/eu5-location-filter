@@ -11,6 +11,7 @@
 - Report the bundle writes and the index build as import stages, print `Import complete` last, and keep the desktop loading bar from moving back during a rebuild.
 - Move the maintainer-only `fonts` subcommand behind the non-default `font-tool` feature, so ordinary builds and the released executable no longer compile or link the font subsetting crates.
 - Request the WebAssembly module before the frame probes for a renderer, so the download overlaps the probe instead of waiting up to 3 s for an adapter. A browser with no renderer now downloads the module before it shows the error surface.
+- Correct the build notes: the browser package is linked without LTO, because Cargo skips LTO for a library target that lists `rlib` beside `cdylib`.
 - Measure the optimized browser package at 9.4 MB raw and 5.5 MB gzip, against 14.3 MB and 8.3 MB for the previous interface on the same data.
 - Ship the IBM Plex Sans and Mono faces unmodified and give every subset font its own family name, because the IBM Plex licence reserves the name for unmodified fonts.
 - Replace the Slint interface with iced 0.14 on desktop and in the browser (wgpu with a WebGL 2 fallback). The result grid and the checklists are custom widgets that draw only visible rows. Slint and its royalty-free licence attribution are removed; the About dialog lists iced, IBM Plex and Noto licences.

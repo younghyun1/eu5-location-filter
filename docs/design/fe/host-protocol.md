@@ -108,6 +108,7 @@ The parent resolves each token to sRGB from computed styles at the moment it sen
 | Id | Element | Purpose |
 | --- | --- | --- |
 | `canvas` | `<canvas>` | Placeholder named by `window::Settings.platform_specific.target = Some("canvas")`; iced replaces it with its own canvas, which has no id, so styles use the `canvas` element selector |
+| `eu5-search` | `<input type="search" hidden>` | Global search field placed over the header's search slot, because the canvas receives no input-method composition; see [Search field](#search-field) |
 | `eu5-error` | `<div role="alert" hidden>` | Error surface, outside the canvas so the replacement cannot remove it |
 | `eu5-error-text` | `<p>` inside `eu5-error` | Error message text |
 
@@ -115,7 +116,7 @@ The document sets `<meta name="color-scheme" content="light dark">` and leaves t
 
 ### Startup order
 
-1. Define `globalThis.cyhdevEu5ReportState` and `globalThis.cyhdevEu5FetchAsset` (below). They must exist before `init()`, because the application may call them during startup.
+1. Define the four imported globals (below): `cyhdevEu5ReportState`, `cyhdevEu5FetchAsset`, `cyhdevEu5SearchOverlay` and `cyhdevEu5FocusSearch`. They must exist before `init()`, because the application may call them during startup.
 2. Register the `message` listener. Until the exports are callable it validates and keeps only the latest valid host message.
 3. Request `./pkg/eu5_location_filter_bg.wasm` with `fetch` and, without waiting for it, check for a renderer: `navigator.gpu.requestAdapter()` resolving to an adapter within 3 seconds, or else a non-null `getContext("webgl2")` on a detached canvas, whose context is released through `WEBGL_lose_context`. A `navigator.gpu` object alone does not prove an adapter exists. The download does not depend on the renderer, so it runs during the check instead of after it.
 4. If neither renderer is available, show `eu5-error` with "This viewer needs WebGPU or WebGL 2, and this browser provides neither." and stop: no `init()`, no ready. The module has been requested by then but is never instantiated.
@@ -129,12 +130,14 @@ Applying a host message calls the exports in this fixed order: `set_locale`, `se
 
 ### Imported functions
 
-The application imports two plain globals instead of `inline_js`, so `wasm-pack` emits no `pkg/snippets/` files and staging keeps its fixed file list.
+The application imports four plain globals instead of `inline_js`, so `wasm-pack` emits no `pkg/snippets/` files and staging keeps its fixed file list.
 
 | Global | Signature | Behaviour |
 | --- | --- | --- |
 | `cyhdevEu5ReportState` | `(state: string) => void` | Validates length and charset, debounces for 250 ms, drops a repeat of the last posted value, and posts `cyhdev:eu5-state`. Synchronous, never throws, never calls back into WebAssembly. A no-op when standalone. |
 | `cyhdevEu5FetchAsset` | `(path: string, maxBytes: number) => Promise<Uint8Array>` | Fetches one pack relative to the document and resolves its bytes; rejects with an `Error` on any failure. Never calls back into WebAssembly. |
+| `cyhdevEu5SearchOverlay` | `(visible: boolean, x: number, y: number, width: number, height: number, text: string, placeholder: string, rtl: boolean) => void` | Shows and places the `eu5-search` field over the header slot, or hides it when `visible` is false; see [Search field](#search-field). Synchronous, never calls back into WebAssembly. |
+| `cyhdevEu5FocusSearch` | `() => void` | Focuses the search field and selects its text in a microtask, after the current call has returned. Never calls back into WebAssembly synchronously. |
 
 ### Lazily fetched assets
 
@@ -156,7 +159,7 @@ The canvas receives no input-method composition and no clipboard in the browser 
 - **Focus.** Ctrl+F or Cmd+F in the browser calls `cyhdevEu5FocusSearch()`, which focuses the field and selects its text after the current call returns. Escape in the field blurs it and returns focus to the canvas.
 - **Look.** The field starts hidden and is styled from the last valid host message: surface background, ink text, line border and an accent focus outline, with the built-in dark values before any message, in `14px system-ui`.
 
-Both globals are defined before `init()`, never throw, and never call back into WebAssembly synchronously; `set_search_text` is called only from DOM events, outside any application update.
+Both search globals are defined before `init()`, never throw, and never call back into WebAssembly synchronously; `set_search_text` is called only from DOM events, outside any application update.
 
 ## WebAssembly interface
 
@@ -168,8 +171,9 @@ Exports are `#[wasm_bindgen]` functions compiled only for `feature = "web"` on `
 | `pub fn set_locale(tag: &str) -> bool` | `locale` | `true` for one of the 27 tags (exact, case-sensitive). Any other tag applies `en-US` and returns `false`. |
 | `pub fn set_reduced_motion(reduced: bool)` | `reducedMotion` | No validation needed. |
 | `pub fn apply_view_state(text: &str) -> bool` | `viewState` | `false` and no change when the string is empty, longer than 2,000 characters, outside the charset, or not version `s1`. Otherwise `true`; field and item errors drop only that field or item. |
+| `pub fn set_search_text(text: &str) -> bool` | the value of the `eu5-search` field, truncated to 256 UTF-8 bytes | `false` and no change when the text is longer than 256 bytes. Otherwise `true`; the text is applied like typing into the desktop search field. Not part of the host message: only the frame's own search field calls it. |
 
-Imports, declared in an `extern "C"` block without a `module` attribute so the generated glue refers to them as globals. The host script defines both before `init()`, so the lookup succeeds whether the glue resolves them at instantiation or at call time:
+Imports, declared in an `extern "C"` block without a `module` attribute so the generated glue refers to them as globals. The host script defines all four before `init()`, so the lookup succeeds whether the glue resolves them at instantiation or at call time:
 
 ```rust
 #[wasm_bindgen]
@@ -179,10 +183,25 @@ extern "C" {
 
     #[wasm_bindgen(catch, js_name = cyhdevEu5FetchAsset)]
     fn fetch_asset(path: &str, max_bytes: u32) -> Result<js_sys::Promise, JsValue>;
+
+    #[wasm_bindgen(catch, js_name = cyhdevEu5SearchOverlay)]
+    fn search_overlay(
+        visible: bool,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        text: &str,
+        placeholder: &str,
+        rtl: bool,
+    ) -> Result<(), JsValue>;
+
+    #[wasm_bindgen(catch, js_name = cyhdevEu5FocusSearch)]
+    fn focus_search() -> Result<(), JsValue>;
 }
 ```
 
-`catch` turns a missing global or a thrown exception into `Err`, which the application ignores for reports and treats as a failed load for assets.
+`catch` turns a missing global or a thrown exception into `Err`, which the application ignores for reports and for the search field (the browser build then has no input-method search) and treats as a failed load for assets.
 
 **Before the application has loaded.** The exports can run before the iced application has booted and before the dataset has decoded. Each one stores its validated value in a fixed slot (palette, locale, motion, view state), where a later call replaces an earlier one, and wakes the application's host subscription. Palette, locale and motion are read once at boot, so the first frame already uses them, and then on every wake. A queued view state is applied once the dataset and its facet option lists are ready, replacing the whole filter, sort and selection state. The slots hold at most one value each, so nothing grows with the number of messages.
 
