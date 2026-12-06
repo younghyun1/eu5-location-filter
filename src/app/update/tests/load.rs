@@ -235,5 +235,7 @@ fn font_pack_results_update_the_fixed_bookkeeping() -> Result<(), AppError> {
         },
     );
     assert_eq!(app.packs.fonts_loaded.get(pack.index()), Some(&true));
+    // The font the notice reported has loaded, so the notice goes with it.
+    assert_eq!(app.overlay.notice, None);
     Ok(())
 }

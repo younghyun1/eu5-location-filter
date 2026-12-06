@@ -141,6 +141,7 @@ pub(super) fn font_loaded(
             }
             // Text the grid and checklists already drew without this face must be reshaped.
             crate::app::theme::note_font_registered();
+            clear_notice(app, &[Notice::FontPack]);
         }
         Err(_failure) => app.overlay.notice = Some(Notice::FontPack),
     }
@@ -166,9 +167,23 @@ fn install(app: &mut App, language: GameLanguage, pack: ValidatedLanguagePack) {
     match outcome {
         Ok(()) => {
             app.packs.set_language_failure(language, None);
+            clear_notice(app, &[Notice::LanguagePack, Notice::LanguagePackMismatch]);
             after_language_change(app);
         }
         Err(error) => failed(app, language, &error),
+    }
+}
+
+/// Removes the notice when a pack it reported has loaded after all, for example on a retry
+/// after a network failure; otherwise the bar would go on saying that English names or the
+/// embedded font are shown. The bar has one slot, so a notice about something else stays.
+fn clear_notice(app: &mut App, reported: &[Notice]) {
+    if app
+        .overlay
+        .notice
+        .is_some_and(|notice| reported.contains(&notice))
+    {
+        app.overlay.notice = None;
     }
 }
 

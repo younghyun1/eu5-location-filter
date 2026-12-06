@@ -1,12 +1,15 @@
-//! Locale changes with language packs: what is relabelled, and when.
+//! Locale changes with language packs (what is relabelled, and when) and the notice a failed
+//! pack leaves.
 
 use super::fixture::{LAND, app, korean_pack};
+use std::sync::Arc;
+
 use crate::AppError;
 use crate::app::context::Platform;
 use crate::app::handoff::Handoff;
-use crate::app::i18n::Locale;
+use crate::app::i18n::{FontPack, Locale};
 use crate::app::message::{GridMessage, LoadMessage, Message, SelectionSource, SettingsMessage};
-use crate::app::state::App;
+use crate::app::state::{App, Notice, PackFailure};
 use crate::app::update::update;
 use crate::app::view_model::{FacetId, FacetOptions, OptionList, build_detail};
 use crate::lang_pack::{GameLanguage, Labels};
@@ -112,5 +115,66 @@ fn a_locale_change_relabels_at_once_while_its_pack_is_loading() -> Result<(), Ap
     let kinds = labels(data.options.get(FacetId::Kind));
     assert_eq!(kinds, labels(korean.get(FacetId::Kind)));
     assert_ne!(kinds, labels(english.get(FacetId::Kind)));
+    Ok(())
+}
+
+/// The Korean pack arriving validated, as a retry delivers it.
+fn korean_arrives(app: &mut App) -> Result<(), AppError> {
+    app.packs.pending_language = Some(GameLanguage::Korean);
+    send(
+        app,
+        Message::Load(LoadMessage::LanguagePackValidated {
+            language: GameLanguage::Korean,
+            result: Ok(Handoff::new(korean_pack()?)),
+        }),
+    );
+    Ok(())
+}
+
+#[test]
+fn a_pack_that_loads_on_a_retry_takes_its_notice_away() -> Result<(), AppError> {
+    let mut app = app(Platform::Browser)?;
+    // Set directly: a locale message would start a real pack load.
+    app.locale = Locale::KoKr;
+    send(
+        &mut app,
+        Message::Load(LoadMessage::LanguagePackFetched {
+            language: GameLanguage::Korean,
+            result: Err(Arc::new(AppError::Fetch("offline".to_owned()))),
+        }),
+    );
+    assert_eq!(app.overlay.notice, Some(Notice::LanguagePack));
+    assert_eq!(
+        app.packs.language_failure(GameLanguage::Korean),
+        Some(PackFailure::Retryable)
+    );
+
+    korean_arrives(&mut app)?;
+    assert_eq!(active(&app), Some(GameLanguage::Korean));
+    assert_eq!(app.packs.language_failure(GameLanguage::Korean), None);
+    assert_eq!(app.overlay.notice, None);
+    Ok(())
+}
+
+#[test]
+fn a_loaded_pack_leaves_a_notice_about_something_else() -> Result<(), AppError> {
+    // The bar has one slot: a font notice is not about the language pack that just loaded.
+    let mut app = app(Platform::Browser)?;
+    app.locale = Locale::KoKr;
+    app.overlay.notice = Some(Notice::FontPack);
+    korean_arrives(&mut app)?;
+    assert_eq!(active(&app), Some(GameLanguage::Korean));
+    assert_eq!(app.overlay.notice, Some(Notice::FontPack));
+
+    // Nor is a language notice about the font that just loaded.
+    app.overlay.notice = Some(Notice::LanguagePackMismatch);
+    send(
+        &mut app,
+        Message::Load(LoadMessage::FontPackLoaded {
+            pack: FontPack::PlexSansKr,
+            result: Ok(()),
+        }),
+    );
+    assert_eq!(app.overlay.notice, Some(Notice::LanguagePackMismatch));
     Ok(())
 }
