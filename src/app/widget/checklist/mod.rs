@@ -3,6 +3,8 @@
 //! End move the active option and Space toggles it.
 
 mod draw;
+#[cfg(test)]
+mod focus_tests;
 mod geometry;
 mod input;
 #[cfg(test)]
