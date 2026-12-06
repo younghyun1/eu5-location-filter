@@ -102,7 +102,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for ResultGrid<'_, Me
         state.offset_y = metrics.offset_y;
         match event {
             Event::Mouse(event) => pointer::handle(self, state, &metrics, event, cursor, shell),
-            Event::Touch(event) => touch::handle(self, state, &metrics, event, shell),
+            Event::Touch(event) => touch::handle(self, state, &metrics, event, cursor, shell),
             Event::Keyboard(event) => keys::handle(self, state, &metrics, event, cursor, shell),
             Event::Window(_) | Event::InputMethod(_) => {}
         }

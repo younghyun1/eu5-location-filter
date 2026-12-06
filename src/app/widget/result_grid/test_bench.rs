@@ -85,16 +85,34 @@ pub(super) fn mouse_event(
     messages
 }
 
-/// Delivers one touch event the way the widget's `update` does.
+/// Delivers one touch event the way the widget's `update` does, with the cursor at the touch as
+/// the window places it.
 pub(super) fn touch_event(
     grid: &ResultGrid<'_, Published>,
     state: &mut GridState,
     event: touch::Event,
 ) -> Vec<Published> {
+    let position = match event {
+        touch::Event::FingerPressed { position, .. }
+        | touch::Event::FingerMoved { position, .. }
+        | touch::Event::FingerLifted { position, .. }
+        | touch::Event::FingerLost { position, .. } => position,
+    };
+    touch_event_under(grid, state, event, Cursor::Available(position))
+}
+
+/// Delivers one touch event with the window's cursor in the state `cursor` describes, such as
+/// levitated by a layer above the grid.
+pub(super) fn touch_event_under(
+    grid: &ResultGrid<'_, Published>,
+    state: &mut GridState,
+    event: touch::Event,
+    cursor: Cursor,
+) -> Vec<Published> {
     let mut messages = Vec::new();
     let mut shell = Shell::new(&mut messages);
     let metrics = Metrics::new(grid, BOUNDS, state);
-    grid_touch::handle(grid, state, &metrics, &event, &mut shell);
+    grid_touch::handle(grid, state, &metrics, &event, cursor, &mut shell);
     messages
 }
 

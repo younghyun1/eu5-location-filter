@@ -9,9 +9,10 @@ use iced::mouse::{self, Button, Cursor};
 use super::grid::ResultGrid;
 use super::keys;
 use super::metrics::Metrics;
-use super::state::GridState;
+use super::state::{Gesture, GridState};
 use super::test_bench::{
     BODY, BOUNDS, Bench, Published, lifted, mouse_event, moved, pressed, touch_event,
+    touch_event_under,
 };
 use crate::app::widget::focus::Focus;
 use crate::model::LocationId;
@@ -55,6 +56,37 @@ fn presses_focus_without_the_ring_and_presses_elsewhere_unfocus() {
     assert_eq!(state.focus, Focus::Pointer);
     let _ = mouse_event(&grid, &mut state, press, outside);
     assert_eq!(state.focus, Focus::None);
+}
+
+#[test]
+fn a_touch_on_a_layer_above_neither_focuses_nor_taps_the_grid() {
+    let bench = Bench::new(100);
+    let grid = bench.grid(None);
+    let mut state = GridState {
+        focus: Focus::Pointer,
+        ..GridState::default()
+    };
+    // A dialog card over the body lets the touch through but levitates the cursor.
+    let above = Cursor::Levitating(BODY);
+    let _ = touch_event_under(&grid, &mut state, pressed(1, BODY), above);
+    assert_eq!(
+        state.focus,
+        Focus::None,
+        "like a mouse press on the card, it is a press outside the grid"
+    );
+    assert_eq!(state.gesture, Gesture::Idle, "no tap or scroll starts");
+    assert!(
+        touch_event_under(&grid, &mut state, lifted(1, BODY), above).is_empty(),
+        "the row under the card is not selected"
+    );
+
+    // The same touch with nothing above focuses the grid and taps the row.
+    let _ = touch_event(&grid, &mut state, pressed(2, BODY));
+    assert_eq!(state.focus, Focus::Pointer);
+    assert_eq!(
+        touch_event(&grid, &mut state, lifted(2, BODY)),
+        [Published::Select(LocationId(0))]
+    );
 }
 
 #[test]
