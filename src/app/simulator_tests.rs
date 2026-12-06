@@ -16,6 +16,7 @@ mod narrow;
 mod overlays;
 mod panes;
 mod perf;
+mod perf_state;
 mod screens;
 mod search;
 mod selectors;

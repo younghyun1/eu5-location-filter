@@ -29,11 +29,16 @@ use crate::app::theme::PALETTE_DARK;
 use crate::app::view::{theme, view};
 use crate::app::widget::measure_probe;
 
-const SAMPLES: usize = 101;
+/// Samples per timed phase.
+pub(super) const SAMPLES: usize = 101;
+/// Search prefixes typed one after another, short and long, common and rare.
+pub(super) const QUERIES: [&str; 10] = [
+    "a", "ab", "sto", "stock", "new", "saint", "", "ki", "kiev", "x",
+];
 /// A point over the grid body at 1440 by 900 in both directions.
 const OVER_GRID: Point = Point::new(760.0, 520.0);
 
-fn summary(label: &str, mut samples: Vec<Duration>) {
+pub(super) fn summary(label: &str, mut samples: Vec<Duration>) {
     samples.sort_unstable();
     let median = samples.get(samples.len() / 2).copied().unwrap_or_default();
     let p95 = samples
@@ -91,12 +96,9 @@ fn measures_interface_phases() -> Result<(), AppError> {
 
     // Keystroke to updated state: one update per typed prefix, including the filter query,
     // selection preservation and option bookkeeping.
-    let queries = [
-        "a", "ab", "sto", "stock", "new", "saint", "", "ki", "kiev", "x",
-    ];
     let mut updates = Vec::with_capacity(SAMPLES);
     for index in 0..SAMPLES {
-        let query = queries[index % queries.len()].to_owned();
+        let query = QUERIES[index % QUERIES.len()].to_owned();
         let started = Instant::now();
         harness.send(Message::Filter(FilterMessage::Search(query)));
         updates.push(started.elapsed());
