@@ -75,7 +75,7 @@ Sent once per document load, after `init()` has resolved and the WebAssembly exp
 { "type": "cyhdev:eu5-state", "v": 2, "state": "s1~q.river~k.land*sea" }
 ```
 
-`state` is a canonical [view-state string](#view-state-string), at most 2,000 characters, matching `^[A-Za-z0-9_.~*!-]{1,2000}$`. The application reports only after its dataset is ready and the first host message has been applied, so a deep link is never overwritten by the default view during loading. The first report after that point is always sent; later reports are sent whenever the canonical string changes. The host script forwards them with a 250 ms trailing debounce and drops a value equal to the last one it posted.
+`state` is a canonical [view-state string](#view-state-string), at most 2,000 characters, matching `^[A-Za-z0-9_.~*!-]{1,2000}$`. The application reports only after its dataset is ready and the first host message has been applied, including a view state it carried, so a deep link is never overwritten by the default view during loading. When that view state arrives in a locale whose game text comes from a language pack, it is applied only once the pack is installed or has failed, or once a later locale no longer needs it (see the queued view state under [WebAssembly interface](#webassembly-interface)), and no report is sent until then. The first report after that point is always sent; later reports are sent whenever the canonical string changes. The host script forwards them with a 250 ms trailing debounce and drops a value equal to the last one it posted.
 
 ### Validation
 
