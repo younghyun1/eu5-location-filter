@@ -2,7 +2,6 @@
 //! callback, with the builders panes use and the helpers that turn movement into widths.
 
 use iced::advanced::Shell;
-use iced::touch;
 use iced::widget::Id;
 
 use super::state::SplitterState;
@@ -63,7 +62,9 @@ impl<Message> Splitter<'_, Message> {
     /// Publishes the width for a pointer at screen x `x` during a drag; the requested width is
     /// always measured from the drag start, because `self.width` follows the clamped result.
     pub(super) fn drag_to(&self, state: &SplitterState, x: f32, shell: &mut Shell<'_, Message>) {
-        if let (Some((start_x, start_width)), Some(on_resize)) = (state.drag, &self.on_resize) {
+        if let (Some((start_x, start_width)), Some(on_resize)) =
+            (state.drag.origin(), &self.on_resize)
+        {
             shell.publish(on_resize(splitter_width(
                 self.edge,
                 self.direction,
@@ -73,19 +74,6 @@ impl<Message> Splitter<'_, Message> {
             )));
         }
         shell.capture_event();
-    }
-
-    /// Starts a drag at screen x `x` and takes focus for the arrow keys.
-    pub(super) fn start_drag(
-        &self,
-        state: &mut SplitterState,
-        x: f32,
-        finger: Option<touch::Finger>,
-    ) {
-        state.drag = Some((x, self.width));
-        state.finger = finger;
-        state.focused = true;
-        state.focus_visible = false;
     }
 
     /// Publishes one `PANE_KEY_STEP` in the screen direction `sign` (-1 left, +1 right).

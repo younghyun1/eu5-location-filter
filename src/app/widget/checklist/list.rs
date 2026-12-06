@@ -7,8 +7,9 @@ use super::model::ChecklistModel;
 use crate::app::layout::{CHECKLIST_MAX_VISIBLE_ROWS, CHECKLIST_ROW_HEIGHT, Direction};
 use crate::app::theme::{PALETTE_DARK, Palette, SANS};
 
-/// Callback for a toggled option: stable option index and its new checked state.
-pub(crate) type OnToggle<'a, Message> = Box<dyn Fn(u32, bool) -> Message + 'a>;
+/// Callback for a toggled option: stable option index and its new checked state. `None` means
+/// the index names no option the caller knows, and nothing is published.
+pub(crate) type OnToggle<'a, Message> = Box<dyn Fn(u32, bool) -> Option<Message> + 'a>;
 
 /// Virtualized checklist. Publishes `on_toggle` on a click, a tap below `TOUCH_SLOP`, or Space
 /// on the active option. Its height is `min(rows, max_visible_rows) * row_height` (one row when
@@ -92,7 +93,8 @@ impl<'a, Message, M: ChecklistModel + 'a> Checklist<'a, Message, M> {
         self
     }
 
-    /// Sets the rows shown before scrolling; the column menu shows every column.
+    /// Sets the rows shown before the list scrolls; the column menu passes as many as fit
+    /// inside the menu height.
     #[must_use]
     pub(crate) fn max_visible_rows(mut self, rows: usize) -> Self {
         self.max_visible_rows = rows;
@@ -113,9 +115,12 @@ impl<'a, Message, M: ChecklistModel + 'a> Checklist<'a, Message, M> {
         self
     }
 
-    /// Publishes toggles.
+    /// Publishes toggles; a toggle the callback answers with `None` publishes nothing.
     #[must_use]
-    pub(crate) fn on_toggle(mut self, on_toggle: impl Fn(u32, bool) -> Message + 'a) -> Self {
+    pub(crate) fn on_toggle(
+        mut self,
+        on_toggle: impl Fn(u32, bool) -> Option<Message> + 'a,
+    ) -> Self {
         self.on_toggle = Some(Box::new(on_toggle));
         self
     }

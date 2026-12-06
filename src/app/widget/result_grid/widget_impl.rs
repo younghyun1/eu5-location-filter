@@ -12,7 +12,7 @@ use iced::{Event, Length, Point, Rectangle, Size, mouse};
 
 use super::grid::ResultGrid;
 use super::metrics::{Hit, Metrics};
-use super::state::{GridDrag, GridState};
+use super::state::{Gesture, GridState};
 use super::{draw_body, draw_chrome, draw_header, keys, pointer, report, touch};
 
 impl<Message> Widget<Message, iced::Theme, iced::Renderer> for ResultGrid<'_, Message> {
@@ -103,7 +103,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for ResultGrid<'_, Me
         match event {
             Event::Mouse(event) => pointer::handle(self, state, &metrics, event, cursor, shell),
             Event::Touch(event) => touch::handle(self, state, &metrics, event, shell),
-            Event::Keyboard(event) => keys::handle(self, state, &metrics, event, shell),
+            Event::Keyboard(event) => keys::handle(self, state, &metrics, event, cursor, shell),
             Event::Window(_) | Event::InputMethod(_) => {}
         }
     }
@@ -117,13 +117,13 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for ResultGrid<'_, Me
         _renderer: &iced::Renderer,
     ) -> mouse::Interaction {
         let state = tree.state.downcast_ref::<GridState>();
-        match state.drag {
-            Some(GridDrag::Resize { .. }) => return mouse::Interaction::ResizingHorizontally,
-            Some(GridDrag::Pan { .. }) => return mouse::Interaction::Grabbing,
-            Some(GridDrag::VerticalThumb { .. } | GridDrag::HorizontalThumb { .. }) => {
+        match state.gesture {
+            Gesture::Resize { .. } => return mouse::Interaction::ResizingHorizontally,
+            Gesture::Pan { .. } => return mouse::Interaction::Grabbing,
+            Gesture::VerticalThumb { .. } | Gesture::HorizontalThumb { .. } => {
                 return mouse::Interaction::Idle;
             }
-            None => {}
+            Gesture::Idle | Gesture::Touch { .. } => {}
         }
         let bounds = layout.bounds();
         let Some(point) = cursor.position_over(bounds) else {

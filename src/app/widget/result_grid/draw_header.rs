@@ -7,10 +7,10 @@ use iced::font::Weight;
 
 use super::grid::ResultGrid;
 use super::metrics::Metrics;
-use super::paint::{self, Side, Style};
 use crate::app::i18n::t;
 use crate::app::layout::{GRID_CELL_PADDING_INLINE, SORT_GLYPH_WIDTH};
 use crate::app::theme::{Icon, TEXT_SMALL, sans_for};
+use crate::app::widget::paint::{self, Side, Style};
 
 /// Column titles and the sort arrow.
 pub(super) fn labels<Message>(
@@ -65,14 +65,8 @@ pub(super) fn labels<Message>(
                     ..cell
                 };
                 let title = t(locale, slot.id.title());
-                paint::fill_line(
-                    renderer,
-                    title,
-                    Side::of(slot.id.align(), rtl),
-                    area,
-                    style,
-                    layer,
-                );
+                let side = Side::of(slot.id.align(), rtl);
+                paint::fill_line(renderer, title, side, area, style, layer);
             }
             if sorted {
                 let icon = if grid.sort.ascending {
@@ -92,7 +86,8 @@ pub(super) fn labels<Message>(
                     width: SORT_GLYPH_WIDTH,
                     ..cell
                 };
-                paint::fill_line(renderer, glyph, Side::Center, area, style, layer);
+                let side = Side::Center;
+                paint::fill_line(renderer, glyph, side, area, style, layer);
             }
         });
     }

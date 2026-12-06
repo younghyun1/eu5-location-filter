@@ -1,14 +1,13 @@
 //! Grid geometry tests: regions in both directions, the visible column strip, screen and inline
-//! mapping, hit testing of headers, resize edges, rows and lanes, and label placement.
+//! mapping, and hit testing of headers, resize edges, rows and lanes. Event handling against
+//! the tree state is tested in `gesture_tests`.
 
-use iced::{Color, Point, Rectangle};
+use iced::{Point, Rectangle};
 
 use super::geometry::{Frame, Strip};
 use super::metrics::{Hit, Metrics};
-use super::paint::{self, Side, Style};
 use crate::app::layout::{Direction, GRID_INLINE_INSET};
-use crate::app::theme::MONO;
-use crate::app::view_model::{CellAlign, ColumnId, Columns};
+use crate::app::view_model::{ColumnId, Columns};
 
 const BOUNDS: Rectangle = Rectangle {
     x: 0.0,
@@ -145,7 +144,7 @@ fn screen_and_inline_x_round_trip_in_both_directions() {
 }
 
 #[test]
-fn strip_holds_default_columns_with_the_ported_width() {
+fn strip_holds_the_default_columns_and_their_total_width() {
     let strip = Strip::new(&Columns::default());
     assert_eq!(strip.len(), 11);
     assert!((strip.content_width() - 1346.0).abs() < 1e-3);
@@ -217,43 +216,4 @@ fn metrics_clamp_offsets_and_place_thumbs() {
     let rows = m.visible_rows();
     assert_eq!((rows.start, rows.end), (0, 18));
     assert!((m.row_y(2) - (36.0 + 64.0)).abs() < 1e-3);
-}
-
-#[test]
-fn sides_follow_logical_alignment_and_direction() {
-    assert_eq!(Side::of(CellAlign::Start, false), Side::Left);
-    assert_eq!(Side::of(CellAlign::End, false), Side::Right);
-    assert_eq!(Side::of(CellAlign::Start, true), Side::Right);
-    assert_eq!(Side::of(CellAlign::End, true), Side::Left);
-}
-
-#[test]
-fn right_to_left_detection_only_flags_rtl_scripts() {
-    assert!(!paint::may_be_rtl("Paris"));
-    assert!(!paint::may_be_rtl("Zürich"));
-    assert!(!paint::may_be_rtl("서울"));
-    assert!(!paint::may_be_rtl(""));
-    assert!(paint::may_be_rtl(
-        "\u{0645}\u{0631}\u{062D}\u{0628}\u{0627}"
-    ));
-    assert!(paint::may_be_rtl("\u{05E9}\u{05DC}\u{05D5}\u{05DD}"));
-    assert!(paint::may_be_rtl("12 \u{0644}\u{0627}"));
-}
-
-#[test]
-fn left_to_right_labels_anchor_without_measuring() {
-    let style = Style {
-        font: MONO,
-        size: 12.0,
-        color: Color::BLACK,
-    };
-    let (x, align) = paint::anchor("1,234", Side::Right, 10.0, 110.0, style);
-    assert!((x - 110.0).abs() < 1e-3);
-    assert_eq!(align, iced::advanced::text::Alignment::Right);
-    let (x, align) = paint::anchor("abc", Side::Center, 10.0, 110.0, style);
-    assert!((x - 60.0).abs() < 1e-3);
-    assert_eq!(align, iced::advanced::text::Alignment::Center);
-    let (x, align) = paint::anchor("\u{0644}\u{0627}", Side::Left, 10.0, 110.0, style);
-    assert!((x - 10.0).abs() < 1e-3);
-    assert_eq!(align, iced::advanced::text::Alignment::Default);
 }

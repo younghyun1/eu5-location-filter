@@ -5,6 +5,8 @@
 mod draw;
 mod geometry;
 mod input;
+#[cfg(test)]
+mod input_tests;
 mod list;
 mod model;
 mod state;

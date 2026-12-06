@@ -15,8 +15,8 @@ use iced::{Event, Point, Rectangle, mouse};
 use super::geometry::{Geometry, Nav, navigate};
 use super::list::Checklist;
 use super::model::ChecklistModel;
-use super::state::ChecklistState;
-use crate::app::widget::window;
+use super::state::{ChecklistState, Gesture};
+use crate::app::widget::input;
 
 mod touch;
 
@@ -36,7 +36,7 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
 
         match event {
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                if let (Some(grab), Some(point)) = (state.thumb_grab, cursor.position()) {
+                if let (Gesture::Thumb { grab }, Some(point)) = (state.gesture, cursor.position()) {
                     let offset = geometry.offset_for_thumb(point.y - bounds.y - grab);
                     set_offset(state, offset, shell);
                     shell.capture_event();
@@ -53,16 +53,14 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
                 self.press(state, &geometry, cursor, shell);
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                if state.thumb_grab.take().is_some() {
+                if matches!(state.gesture, Gesture::Thumb { .. }) {
+                    state.gesture = Gesture::Idle;
                     shell.capture_event();
                     shell.request_redraw();
                 }
             }
             Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(bounds) => {
-                let dy = match *delta {
-                    mouse::ScrollDelta::Lines { y, .. } => window::lines_to_pixels(y),
-                    mouse::ScrollDelta::Pixels { y, .. } => y,
-                };
+                let (_dx, dy) = input::wheel_pixels(*delta);
                 if set_offset(state, geometry.clamp(state.offset - dy), shell) {
                     shell.capture_event();
                     refresh_hover(state, &geometry, cursor, shell);
@@ -72,7 +70,7 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
                 self.handle_touch(state, &geometry, *touch_event, cursor, shell)
             }
             Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
-                if state.focused && !modifiers.command() && !modifiers.alt() =>
+                if state.focus.is_focused() && input::is_plain(*modifiers) =>
             {
                 self.key(state, &geometry, key, cursor, shell);
             }
@@ -88,17 +86,21 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
         cursor: mouse::Cursor,
         shell: &mut Shell<'_, Message>,
     ) {
-        let Some(point) = cursor.position_over(geometry.bounds) else {
-            if state.focused {
-                state.focused = false;
-                shell.request_redraw();
-            }
+        let point = cursor.position_over(geometry.bounds);
+        if state.focus.press(point.is_some()) {
+            shell.request_redraw();
+        }
+        let Some(point) = point else {
             return;
         };
-        state.focused = true;
         shell.request_redraw();
         shell.capture_event();
         if geometry.in_lane(point) {
+            // A finger that is scrolling keeps the list; a thumb still marked as dragged lost
+            // its release, so the press grabs it again.
+            if !matches!(state.gesture, Gesture::Idle | Gesture::Thumb { .. }) {
+                return;
+            }
             let Some(thumb) = geometry.thumb(state.offset) else {
                 return;
             };
@@ -110,7 +112,7 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
                 let _ = set_offset(state, geometry.offset_for_thumb(along - grab), shell);
                 grab
             };
-            state.thumb_grab = Some(grab);
+            state.gesture = Gesture::Thumb { grab };
         } else if let Some(row) = geometry.row_at(point, state.offset) {
             state.active = Some(row);
             self.toggle(row, shell);
@@ -133,7 +135,7 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
             Key::Named(Named::PageDown) => Some(Nav::PageDown),
             Key::Named(Named::Home) => Some(Nav::First),
             Key::Named(Named::End) => Some(Nav::Last),
-            Key::Named(Named::Space) => None,
+            _ if input::is_space(key) => None,
             _ => return,
         };
         // The row drawn as active: the stored one, or the first visible row after a Tab focus.
@@ -151,6 +153,8 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
             return;
         };
         state.active = Some(row);
+        // The keyboard is in use, so the active option is outlined from here on.
+        let _ = state.focus.used_keyboard();
         if set_offset(state, geometry.reveal(state.offset, row), shell) {
             refresh_hover(state, geometry, cursor, shell);
         }
@@ -162,12 +166,14 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
     }
 
     /// Publishes the toggle of a row: its stable option index and the inverted checked state.
+    /// A row the callback has no message for publishes nothing.
     fn toggle(&self, row: usize, shell: &mut Shell<'_, Message>) {
-        if let Some(on_toggle) = &self.on_toggle {
-            shell.publish(on_toggle(
-                self.model.option(row),
-                !self.model.is_checked(row),
-            ));
+        let message = match &self.on_toggle {
+            Some(on_toggle) => on_toggle(self.model.option(row), !self.model.is_checked(row)),
+            None => None,
+        };
+        if let Some(message) = message {
+            shell.publish(message);
         }
     }
 }
@@ -179,7 +185,13 @@ fn sync<Message>(state: &mut ChecklistState, geometry: &Geometry, shell: &mut Sh
     if count != state.last_row_count {
         state.last_row_count = count;
         state.hovered = None;
-        state.touch_row = None;
+        if let Gesture::TouchTap { finger, start, .. } = state.gesture {
+            state.gesture = Gesture::TouchTap {
+                finger,
+                start,
+                row: None,
+            };
+        }
         state.active = match (state.active, count.checked_sub(1)) {
             (Some(row), Some(last)) => Some(row.min(last)),
             _ => None,
@@ -187,8 +199,8 @@ fn sync<Message>(state: &mut ChecklistState, geometry: &Geometry, shell: &mut Sh
         shell.request_redraw();
     }
     let _ = set_offset(state, geometry.clamp(state.offset), shell);
-    if !geometry.is_scrollable() {
-        state.thumb_grab = None;
+    if !geometry.is_scrollable() && matches!(state.gesture, Gesture::Thumb { .. }) {
+        state.gesture = Gesture::Idle;
     }
 }
 

@@ -7,10 +7,13 @@
 //! iced has no pointer capture, but every widget receives every cursor move, so a drag keeps
 //! following the pointer after it leaves the 8 px strip until the button is released anywhere.
 //! A pointer press focuses the splitter for the arrow keys without the focus-visible accent;
-//! focus from a focus operation shows it.
+//! focus from a focus operation shows it, and so does the first arrow key after a press.
 
 mod handle;
+mod input;
 mod state;
+#[cfg(test)]
+mod tests;
 mod widget_impl;
 
 pub(crate) use handle::Splitter;

@@ -1,9 +1,8 @@
 //! Pure geometry and decisions of the checklist: row and checkbox rectangles in screen space,
-//! the scrollbar lane and thumb, key navigation and the tap test. Everything here is free of
-//! renderer and shell types so it can be unit tested; screen positions go through
-//! `window::mirror` so right-to-left layouts reflect the same inline geometry. Key navigation,
-//! the tap test and right-to-left label detection live in the `rules` child module; row height
-//! helpers live in `metrics`.
+//! the scrollbar lane and thumb, and key navigation. Everything here is free of renderer and
+//! shell types so it can be unit tested; screen positions go through `window::mirror` so
+//! right-to-left layouts reflect the same inline geometry. Key navigation lives in the `rules`
+//! child module; row height helpers live in `metrics`.
 
 use iced::{Point, Rectangle};
 
@@ -17,7 +16,7 @@ mod metrics;
 mod rules;
 
 pub(super) use metrics::{list_height, rows_to_pixels, sane_row_height};
-pub(super) use rules::{Nav, has_rtl_script, is_tap, navigate};
+pub(super) use rules::{Nav, navigate};
 
 /// Geometry of one checklist for one frame or event.
 #[derive(Clone, Copy, Debug, PartialEq)]

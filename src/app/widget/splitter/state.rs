@@ -1,42 +1,88 @@
-//! Interaction state of one splitter: drag origin, touch finger, hover and focus.
+//! Interaction state of one splitter: the drag and its owner, hover and focus.
 
 use iced::advanced::widget::operation::Focusable;
-use iced::touch;
+use iced::touch::Finger;
+
+use crate::app::widget::focus::Focus;
+
+/// Drag in progress and the pointer that owns it. A drag starts only from `Idle`, so a mouse
+/// press during a touch drag (or a second finger) cannot take the drag from its owner.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Drag {
+    /// No drag.
+    #[default]
+    Idle,
+    /// Left mouse button drag.
+    Mouse {
+        /// Screen x at drag start.
+        start_x: f32,
+        /// Pane width at drag start.
+        start_width: f32,
+    },
+    /// Touch drag.
+    Touch {
+        /// Finger that drags.
+        finger: Finger,
+        /// Screen x at drag start.
+        start_x: f32,
+        /// Pane width at drag start.
+        start_width: f32,
+    },
+}
+
+impl Drag {
+    /// Screen x and pane width at drag start.
+    #[must_use]
+    pub(super) const fn origin(&self) -> Option<(f32, f32)> {
+        match self {
+            Self::Idle => None,
+            Self::Mouse {
+                start_x,
+                start_width,
+            }
+            | Self::Touch {
+                start_x,
+                start_width,
+                ..
+            } => Some((*start_x, *start_width)),
+        }
+    }
+
+    /// Whether `finger` owns the drag.
+    #[must_use]
+    pub(super) fn is_held_by_finger(&self, finger: Finger) -> bool {
+        matches!(self, Self::Touch { finger: owner, .. } if *owner == finger)
+    }
+}
 
 /// Splitter tree state.
 #[derive(Debug, Default)]
 pub(crate) struct SplitterState {
-    /// Screen x and pane width at drag start.
-    pub(crate) drag: Option<(f32, f32)>,
-    /// Finger driving a touch drag; `None` for a mouse drag or no drag.
-    pub(crate) finger: Option<touch::Finger>,
+    /// Drag in progress.
+    pub(crate) drag: Drag,
     /// Pointer over the hit area.
     pub(crate) hovered: bool,
-    /// Keyboard focus.
-    pub(crate) focused: bool,
-    /// Focus came from a focus operation, so the accent line is shown for it.
-    pub(crate) focus_visible: bool,
+    /// Keyboard focus and whether the accent line is shown for it.
+    pub(crate) focus: Focus,
 }
 
 impl SplitterState {
     /// Whether the line is drawn in its active style.
     pub(super) fn is_active(&self) -> bool {
-        self.drag.is_some() || self.hovered || (self.focused && self.focus_visible)
+        !matches!(self.drag, Drag::Idle) || self.hovered || self.focus.is_visible()
     }
 }
 
 impl Focusable for SplitterState {
     fn is_focused(&self) -> bool {
-        self.focused
+        self.focus.is_focused()
     }
 
     fn focus(&mut self) {
-        self.focused = true;
-        self.focus_visible = true;
+        Focusable::focus(&mut self.focus);
     }
 
     fn unfocus(&mut self) {
-        self.focused = false;
-        self.focus_visible = false;
+        Focusable::unfocus(&mut self.focus);
     }
 }

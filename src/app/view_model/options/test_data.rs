@@ -105,7 +105,7 @@ fn record(id: u32, key: u32, name: u32, topography: SymbolId) -> LocationRecord 
 
 /// Four locations: Stockholm (every value present), the Baltic (every optional value missing),
 /// a gold mine and an iron hill.
-pub(in crate::app::view_model) fn dataset() -> Dataset {
+pub(crate) fn dataset() -> Dataset {
     let mut stockholm = record(0, 0, 1, HILLS);
     stockholm.color = MapColor(0x1A_2B3C);
     stockholm.vegetation = Some(FOREST);
@@ -197,7 +197,7 @@ pub(in crate::app::view_model) fn english_options(dataset: &Dataset) -> FacetOpt
 }
 
 /// English cell context of `dataset`.
-pub(in crate::app::view_model) fn english_context(dataset: &Dataset) -> RowContext<'_> {
+pub(crate) fn english_context(dataset: &Dataset) -> RowContext<'_> {
     RowContext {
         labels: Labels::new(dataset, None),
         locale: Locale::EnUs,

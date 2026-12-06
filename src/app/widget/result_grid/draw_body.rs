@@ -8,13 +8,13 @@ use iced::{Border, Color, Rectangle};
 
 use super::grid::ResultGrid;
 use super::metrics::Metrics;
-use super::paint::{self, Side, Style};
 use super::state::GridState;
 use crate::app::layout::{
     BORDER_WIDTH, GRID_CELL_PADDING_INLINE, RADIUS, SELECTED_BAR_WIDTH, SWATCH_GAP, SWATCH_SIZE,
 };
 use crate::app::theme::{MONO, TEXT_BODY, TEXT_META, sans_for};
 use crate::app::view_model::{CellFont, ColumnId, tone_color, write_cell};
+use crate::app::widget::paint::{self, Side, Style};
 use crate::model::{LocationRecord, MapColor};
 
 /// Widget ground, header ground, zebra, hover and selection grounds, and the selected-row bar.
@@ -112,10 +112,26 @@ pub(super) fn cells<Message>(
                 let Some(cell_clip) = cell.intersection(&layer) else {
                     continue;
                 };
-                draw_cell(grid, renderer, buffer, record, slot.id, cell, cell_clip);
+                let place = Place {
+                    column: slot.id,
+                    cell,
+                    clip: cell_clip,
+                };
+                draw_cell(grid, renderer, buffer, record, place);
             }
         });
     }
+}
+
+/// Which cell is drawn and where.
+#[derive(Clone, Copy)]
+struct Place {
+    /// Column of the cell.
+    column: ColumnId,
+    /// Cell rectangle.
+    cell: Rectangle,
+    /// Visible part of the cell.
+    clip: Rectangle,
 }
 
 /// One cell: the swatch for the colour column, then the text against the cell's logical side.
@@ -124,10 +140,9 @@ fn draw_cell<Message>(
     renderer: &mut iced::Renderer,
     buffer: &mut String,
     record: &LocationRecord,
-    column: ColumnId,
-    cell: Rectangle,
-    clip: Rectangle,
+    place: Place,
 ) {
+    let Place { column, cell, clip } = place;
     let palette = grid.palette;
     let rtl = grid.direction.is_rtl();
     let tone = write_cell(buffer, &grid.context, record, column);
@@ -173,14 +188,8 @@ fn draw_cell<Message>(
         width: right - left,
         ..cell
     };
-    paint::fill_line(
-        renderer,
-        buffer.as_str(),
-        Side::of(column.align(), rtl),
-        area,
-        style,
-        clip,
-    );
+    let side = Side::of(column.align(), rtl);
+    paint::fill_line(renderer, buffer.as_str(), side, area, style, clip);
 }
 
 /// Opaque swatch colour of a packed `0xRRGGBB` map colour; the masks keep each channel in

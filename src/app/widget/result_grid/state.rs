@@ -6,9 +6,11 @@ use iced::Point;
 use iced::advanced::mouse::Click;
 use iced::advanced::widget::operation::Focusable;
 use iced::keyboard::Modifiers;
+use iced::mouse::Button;
 use iced::touch::Finger;
 
 use crate::app::view_model::ColumnId;
+use crate::app::widget::focus::Focus;
 use crate::model::LocationId;
 
 /// Dominant axis a touch drag locked to after `TOUCH_SLOP`.
@@ -20,9 +22,23 @@ pub(crate) enum Axis {
     Vertical,
 }
 
-/// Pointer drag in progress.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum GridDrag {
+/// Pointer that owns a column resize.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Pointer {
+    /// The left mouse button.
+    Mouse,
+    /// One finger.
+    Finger(Finger),
+}
+
+/// The pointer gesture in progress. One value holds it, so two gestures can never write the
+/// offsets or a column width at once: a press starts a gesture only from `Idle`, moves continue
+/// it only from the pointer that started it, and only that pointer's release ends it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Gesture {
+    /// No gesture.
+    #[default]
+    Idle,
     /// Header edge drag of a column.
     Resize {
         /// Column being resized.
@@ -31,13 +47,15 @@ pub(crate) enum GridDrag {
         start_x: f32,
         /// Column width at drag start.
         start_width: f32,
+        /// Mouse or finger that drags the edge.
+        by: Pointer,
     },
-    /// Vertical thumb drag; `grab` is the pointer offset inside the thumb.
+    /// Left-button drag of the vertical thumb.
     VerticalThumb {
         /// Pointer offset from the thumb start.
         grab: f32,
     },
-    /// Horizontal thumb drag.
+    /// Left-button drag of the horizontal thumb.
     HorizontalThumb {
         /// Pointer offset from the thumb start.
         grab: f32,
@@ -47,19 +65,75 @@ pub(crate) enum GridDrag {
         /// Previous pointer position.
         last: Point,
     },
+    /// A finger on the body or a header: a tap until it leaves `TOUCH_SLOP`, then a scroll
+    /// along the axis it locked to.
+    Touch {
+        /// Finger being tracked.
+        finger: Finger,
+        /// Press position, for the tap-versus-drag decision and the tapped target.
+        start: Point,
+        /// Previous position.
+        last: Point,
+        /// Locked axis once movement passed `TOUCH_SLOP`; `None` is still a tap.
+        axis: Option<Axis>,
+    },
 }
 
-/// Touch drag in progress.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TouchPan {
-    /// Finger being tracked.
-    pub(crate) finger: Finger,
-    /// Press position, for the tap-versus-drag decision.
-    pub(crate) start: Point,
-    /// Previous position.
-    pub(crate) last: Point,
-    /// Locked axis once movement passed `TOUCH_SLOP`; `None` is still a tap.
-    pub(crate) axis: Option<Axis>,
+impl Gesture {
+    /// Whether a press may start a gesture.
+    #[must_use]
+    pub(crate) const fn is_idle(&self) -> bool {
+        matches!(self, Self::Idle)
+    }
+
+    /// Whether releasing `button` ends the gesture: the left button for a mouse resize and the
+    /// thumb drags, the middle button for the pan. A press of that same button while the
+    /// gesture is still held means its release was lost, so it also ends the gesture.
+    #[must_use]
+    pub(crate) fn is_held_by_button(&self, button: Button) -> bool {
+        match self {
+            Self::Resize {
+                by: Pointer::Mouse, ..
+            }
+            | Self::VerticalThumb { .. }
+            | Self::HorizontalThumb { .. } => button == Button::Left,
+            Self::Pan { .. } => button == Button::Middle,
+            Self::Idle
+            | Self::Resize {
+                by: Pointer::Finger(_),
+                ..
+            }
+            | Self::Touch { .. } => false,
+        }
+    }
+
+    /// Whether `finger` owns the gesture; its lift or loss ends it.
+    #[must_use]
+    pub(crate) fn is_held_by_finger(&self, finger: Finger) -> bool {
+        match self {
+            Self::Resize {
+                by: Pointer::Finger(owner),
+                ..
+            }
+            | Self::Touch { finger: owner, .. } => *owner == finger,
+            Self::Idle
+            | Self::Resize {
+                by: Pointer::Mouse, ..
+            }
+            | Self::VerticalThumb { .. }
+            | Self::HorizontalThumb { .. }
+            | Self::Pan { .. } => false,
+        }
+    }
+
+    /// Column whose edge is being dragged, for the accent divider.
+    #[must_use]
+    pub(crate) const fn resized_column(&self) -> Option<ColumnId> {
+        match self {
+            Self::Resize { column, .. } => Some(*column),
+            _ => None,
+        }
+    }
 }
 
 /// Grid tree state.
@@ -75,14 +149,12 @@ pub(crate) struct GridState {
     pub(crate) hovered_edge: Option<ColumnId>,
     /// Scrollbar lane under the pointer, for the hovered thumb colour.
     pub(crate) hovered_lane: Option<Axis>,
-    /// Pointer drag in progress.
-    pub(crate) drag: Option<GridDrag>,
-    /// Touch drag in progress.
-    pub(crate) touch: Option<TouchPan>,
+    /// Pointer gesture in progress.
+    pub(crate) gesture: Gesture,
     /// Keyboard-active column; starts at the sorted column.
     pub(crate) active_column: Option<ColumnId>,
-    /// Keyboard focus.
-    pub(crate) focused: bool,
+    /// Keyboard focus and whether the focus ring and active-column underline are drawn.
+    pub(crate) focus: Focus,
     /// Latest modifiers, for Shift with the wheel and Shift with arrows.
     pub(crate) modifiers: Modifiers,
     /// Selection seen in the previous update, so an external selection change scrolls it into
@@ -100,14 +172,14 @@ pub(crate) struct GridState {
 
 impl Focusable for GridState {
     fn is_focused(&self) -> bool {
-        self.focused
+        self.focus.is_focused()
     }
 
     fn focus(&mut self) {
-        self.focused = true;
+        Focusable::focus(&mut self.focus);
     }
 
     fn unfocus(&mut self) {
-        self.focused = false;
+        Focusable::unfocus(&mut self.focus);
     }
 }

@@ -66,14 +66,9 @@ pub(crate) fn view<'a>(ctx: ViewContext, columns: &'a Columns) -> Element<'a, Me
     .row_height(row_height)
     .max_visible_rows(visible_rows(row_height))
     .touch(narrow)
-    .on_toggle(move |option, visible| match column_for_option(option) {
-        Some(column) => Message::Column(ColumnMessage::SetVisible { column, visible }),
-        // An index outside the list cannot come from the rows shown; restating the current
-        // visibility of the first column keeps the callback total and changes nothing.
-        None => Message::Column(ColumnMessage::SetVisible {
-            column: ColumnId::Color,
-            visible: columns.get(ColumnId::Color).visible,
-        }),
+    .on_toggle(|option, visible| {
+        column_for_option(option)
+            .map(|column| Message::Column(ColumnMessage::SetVisible { column, visible }))
     });
     let mut body = Column::new()
         .push(list)

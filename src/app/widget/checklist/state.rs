@@ -4,6 +4,53 @@ use iced::Point;
 use iced::advanced::widget::operation::Focusable;
 use iced::touch::Finger;
 
+use crate::app::widget::focus::Focus;
+
+/// The pointer gesture in progress. One value holds it, so a thumb drag and a touch can never
+/// both scroll the list, and a second finger cannot take over the first one's touch.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Gesture {
+    /// No gesture.
+    #[default]
+    Idle,
+    /// Mouse drag of the scrollbar thumb.
+    Thumb {
+        /// Pointer offset inside the thumb.
+        grab: f32,
+    },
+    /// A finger is down and has not left `TOUCH_SLOP`; lifting it is a tap.
+    TouchTap {
+        /// Finger being tracked.
+        finger: Finger,
+        /// Press position.
+        start: Point,
+        /// Row under the finger when the touch began; the tap toggles this row, so a list
+        /// that moved under the finger cannot toggle a different option. `None` once the rows
+        /// were replaced during the touch.
+        row: Option<usize>,
+    },
+    /// The finger left the slop and scrolls the list.
+    TouchScroll {
+        /// Finger being tracked.
+        finger: Finger,
+        /// Previous position.
+        last: Point,
+    },
+}
+
+impl Gesture {
+    /// Whether `finger` owns the gesture; its lift or loss ends it.
+    #[must_use]
+    pub(crate) fn is_held_by_finger(&self, finger: Finger) -> bool {
+        match self {
+            Self::TouchTap { finger: owner, .. } | Self::TouchScroll { finger: owner, .. } => {
+                *owner == finger
+            }
+            Self::Idle | Self::Thumb { .. } => false,
+        }
+    }
+}
+
 /// Checklist tree state. Holds only transient interaction state, never option data.
 #[derive(Debug, Default)]
 pub(crate) struct ChecklistState {
@@ -11,19 +58,12 @@ pub(crate) struct ChecklistState {
     pub(crate) offset: f32,
     /// Row under the pointer.
     pub(crate) hovered: Option<usize>,
-    /// Keyboard-active row, outlined while focused.
+    /// Keyboard-active row, outlined while the focus indicator is shown.
     pub(crate) active: Option<usize>,
-    /// Keyboard focus.
-    pub(crate) focused: bool,
-    /// Thumb drag; the pointer offset inside the thumb.
-    pub(crate) thumb_grab: Option<f32>,
-    /// Touch drag: finger, press position and previous position.
-    pub(crate) touch: Option<(Finger, Point, Point)>,
-    /// Row under the finger when the touch began; a tap toggles this row, so a list that moved
-    /// under the finger cannot toggle a different option.
-    pub(crate) touch_row: Option<usize>,
-    /// Whether the current touch moved past `TOUCH_SLOP` and is a scroll rather than a tap.
-    pub(crate) touch_scrolling: bool,
+    /// Keyboard focus and whether the active option is outlined.
+    pub(crate) focus: Focus,
+    /// Pointer gesture in progress.
+    pub(crate) gesture: Gesture,
     /// Whether the pointer is over the scrollbar lane, for the thumb hover colour.
     pub(crate) lane_hovered: bool,
     /// Row count seen in the previous update, so a shrinking filtered list clamps the offset
@@ -33,14 +73,14 @@ pub(crate) struct ChecklistState {
 
 impl Focusable for ChecklistState {
     fn is_focused(&self) -> bool {
-        self.focused
+        self.focus.is_focused()
     }
 
     fn focus(&mut self) {
-        self.focused = true;
+        Focusable::focus(&mut self.focus);
     }
 
     fn unfocus(&mut self) {
-        self.focused = false;
+        Focusable::unfocus(&mut self.focus);
     }
 }

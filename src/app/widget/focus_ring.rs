@@ -6,8 +6,9 @@
 //!
 //! A pointer press focuses the ring the way it focuses a text input, so Tab continues from the
 //! pressed control, and a press elsewhere unfocuses it. The outline follows the site's
-//! focus-visible rule: it is drawn only when focus arrived through a focus operation (Tab, F6,
-//! focus return), not after a pointer press.
+//! focus-visible rule (see `Focus`): it is drawn when focus arrived through a focus operation
+//! (Tab, F6, focus return) or once the focused control is activated from the keyboard, not
+//! after a pointer press alone.
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::widget::operation::Focusable;
@@ -17,6 +18,8 @@ use iced::keyboard::{self, key::Named};
 use iced::widget::Id;
 use iced::{Border, Color, Element, Event, Length, Rectangle, Size, Vector, mouse, touch};
 
+use super::focus::Focus;
+use super::input;
 use crate::app::layout::{FOCUS_RING_WIDTH, RADIUS};
 use crate::app::theme::{PALETTE_DARK, Palette};
 
@@ -72,36 +75,32 @@ impl<Message> FocusRing<'_, Message> {
     }
 }
 
-/// Focus flag of one ring.
+/// Focus of one ring.
 #[derive(Debug, Default)]
 pub(crate) struct RingState {
-    /// Keyboard focus.
-    pub(crate) focused: bool,
-    /// Focus came from a focus operation rather than a pointer press, so the outline is drawn.
-    pub(crate) visible: bool,
+    /// Keyboard focus and whether the outline is drawn.
+    pub(crate) focus: Focus,
 }
 
 impl Focusable for RingState {
     fn is_focused(&self) -> bool {
-        self.focused
+        self.focus.is_focused()
     }
 
     fn focus(&mut self) {
-        self.focused = true;
-        self.visible = true;
+        Focusable::focus(&mut self.focus);
     }
 
     fn unfocus(&mut self) {
-        self.focused = false;
-        self.visible = false;
+        Focusable::unfocus(&mut self.focus);
     }
 }
 
 /// Whether a key press activates a focused control: Enter or Space without Ctrl, Alt or the
 /// logo key, and not an auto-repeat, so holding the key does not fire the action repeatedly.
 fn is_activation(pressed: &keyboard::Key, modifiers: keyboard::Modifiers, repeat: bool) -> bool {
-    let plain = !(modifiers.control() || modifiers.alt() || modifiers.logo());
-    plain && !repeat && matches!(pressed, keyboard::Key::Named(Named::Enter | Named::Space))
+    let key = matches!(pressed, keyboard::Key::Named(Named::Enter)) || input::is_space(pressed);
+    input::is_plain(modifiers) && !repeat && key
 }
 
 impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for FocusRing<'_, Message> {
@@ -157,7 +156,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for FocusRing<
                 .draw(child, renderer, theme, style, layout, cursor, viewport);
         }
         let state = tree.state.downcast_ref::<RingState>();
-        if state.focused && state.visible {
+        if state.focus.is_visible() {
             let bounds = layout.bounds();
             // A layer of its own keeps the outline above the child's text, which the renderer
             // otherwise draws after every quad of the same layer.
@@ -215,10 +214,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for FocusRing<
             // Focus follows the press whether or not the child captured it, as text inputs do.
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                let pressed = cursor.is_over(layout.bounds());
-                if pressed != state.focused || (pressed && state.visible) {
-                    state.focused = pressed;
-                    state.visible = false;
+                if state.focus.press(cursor.is_over(layout.bounds())) {
                     shell.request_redraw();
                 }
             }
@@ -227,13 +223,17 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for FocusRing<
                 modifiers,
                 repeat,
                 ..
-            }) if state.focused
+            }) if state.focus.is_focused()
                 && !shell.is_event_captured()
                 && is_activation(key, *modifiers, *repeat) =>
             {
                 if let Some(message) = self.on_activate.as_ref() {
                     shell.publish(message.clone());
                     shell.capture_event();
+                    // The keyboard is in use, so the outline shows from here on.
+                    if state.focus.used_keyboard() {
+                        shell.request_redraw();
+                    }
                 }
             }
             _ => {}

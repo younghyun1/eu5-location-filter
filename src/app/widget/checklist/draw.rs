@@ -1,26 +1,25 @@
 //! Drawing of the checklist. Only rows inside the visible part of the bounds are drawn, so a
 //! list of thousands of options costs the same as one of seven. Quads and checkboxes share
 //! one clip layer over the visible bounds; labels get a second layer over the label strip,
-//! because tiny-skia ignores per-text clip bounds. Labels use infinite bounds and
-//! `text::Shaping::Auto`, following the result grid.
+//! because tiny-skia ignores per-text clip bounds. Labels, quads and the thumb go through the
+//! primitives the result grid uses, so both widgets place and shape text the same way.
 
-use iced::advanced::renderer::{self, Renderer as _};
-use iced::advanced::text::{self, Paragraph as _, Renderer as _, Text};
+use iced::advanced::renderer::Renderer as _;
+use iced::advanced::text::{self, Renderer as _, Text};
 use iced::alignment::Vertical;
-use iced::{Border, Color, Font, Pixels, Point, Rectangle, Size};
+use iced::{Border, Color, Pixels, Rectangle};
 
-use super::geometry::{Geometry, has_rtl_script};
+use super::geometry::Geometry;
 use super::list::Checklist;
 use super::model::ChecklistModel;
-use super::state::ChecklistState;
+use super::state::{ChecklistState, Gesture};
 use crate::app::layout::{ACTIVE_OPTION_OUTLINE, BORDER_WIDTH, CHECKBOX_SIZE, RADIUS};
-use crate::app::theme::{Icon, LINE_HEIGHT, TEXT_BODY, ThumbState};
+use crate::app::theme::{Icon, TEXT_BODY, ThumbState};
+use crate::app::view_model::CellAlign;
+use crate::app::widget::paint::{self, Side, Style};
 
 /// Size of the check glyph relative to the box, the factor iced's stock checkbox uses.
 const CHECK_GLYPH_SCALE: f32 = 0.7;
-
-/// Concrete paragraph type of the application renderer, used to measure right-to-left labels.
-type RendererParagraph = <iced::Renderer as text::Renderer>::Paragraph;
 
 impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
     /// Draws the list into `bounds`, clipped to `viewport`.
@@ -40,8 +39,9 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
         let offset = geometry.clamp(state.offset);
         let range = geometry.visible(offset, clip);
         let hovered = state.hovered.filter(|row| *row < count);
-        // Focus that arrives by Tab has no active row yet; outline the row Space would toggle.
-        let active = if state.focused {
+        // Shown for keyboard focus only. Focus that arrives by Tab has no active row yet;
+        // outline the row Space would toggle.
+        let active = if state.focus.is_visible() {
             state
                 .active
                 .filter(|row| *row < count)
@@ -50,18 +50,13 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
             None
         };
 
-        fill(renderer, bounds, palette.surface, Border::default());
+        paint::fill_rect(renderer, Some(bounds), palette.surface);
         renderer.with_layer(clip, |renderer| {
             for row in range.start..range.end {
                 let rect = geometry.row_rect(row, offset);
                 let row_hovered = hovered == Some(row);
                 if row_hovered {
-                    fill(
-                        renderer,
-                        rect,
-                        palette.hover(palette.surface),
-                        Border::default(),
-                    );
+                    paint::fill_rect(renderer, Some(rect), palette.hover(palette.surface));
                 }
                 self.draw_checkbox(
                     renderer,
@@ -77,25 +72,16 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
                         width: ACTIVE_OPTION_OUTLINE,
                         radius: RADIUS.into(),
                     };
-                    fill(renderer, rect, Color::TRANSPARENT, outline);
+                    paint::fill_bordered(renderer, rect, Color::TRANSPARENT, outline);
                 }
             }
             if let Some(thumb) = geometry.thumb_rect(offset, self.touch) {
-                let thumb_state = match (state.thumb_grab, state.lane_hovered) {
-                    (Some(_), _) => ThumbState::Dragged,
-                    (None, true) => ThumbState::Hovered,
-                    (None, false) => ThumbState::Idle,
+                let thumb_state = match (state.gesture, state.lane_hovered) {
+                    (Gesture::Thumb { .. }, _) => ThumbState::Dragged,
+                    (_, true) => ThumbState::Hovered,
+                    (_, false) => ThumbState::Idle,
                 };
-                let radius = thumb.width / 2.0;
-                fill(
-                    renderer,
-                    thumb,
-                    palette.scrollbar_thumb(thumb_state),
-                    Border {
-                        radius: radius.into(),
-                        ..Border::default()
-                    },
-                );
+                paint::fill_thumb(renderer, thumb, clip, palette.scrollbar_thumb(thumb_state));
             }
         });
 
@@ -103,25 +89,13 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
             renderer.with_layer(lane, |renderer| {
                 if count == 0 {
                     let rect = geometry.row_rect(0, 0.0);
-                    self.draw_label(
-                        renderer,
-                        &geometry,
-                        rect,
-                        self.empty_text,
-                        palette.ink_faint,
-                        lane,
-                    );
+                    let label = (self.empty_text, palette.ink_faint);
+                    self.draw_label(renderer, &geometry, rect, label, lane);
                 }
                 for row in range.start..range.end {
                     let rect = geometry.row_rect(row, offset);
-                    self.draw_label(
-                        renderer,
-                        &geometry,
-                        rect,
-                        self.model.label(row),
-                        palette.ink,
-                        lane,
-                    );
+                    let label = (self.model.label(row), palette.ink);
+                    self.draw_label(renderer, &geometry, rect, label, lane);
                 }
             });
         }
@@ -134,7 +108,7 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
             radius: RADIUS.into(),
         };
         renderer.with_layer(clip, |renderer| {
-            fill(renderer, bounds, Color::TRANSPARENT, frame)
+            paint::fill_bordered(renderer, bounds, Color::TRANSPARENT, frame);
         });
     }
 
@@ -156,7 +130,7 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
                 width: BORDER_WIDTH,
                 radius: RADIUS.into(),
             };
-            fill(renderer, rect, palette.surface, border);
+            paint::fill_bordered(renderer, rect, palette.surface, border);
             return;
         }
         let ground = if hovered {
@@ -164,16 +138,12 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
         } else {
             palette.accent
         };
-        fill(
-            renderer,
-            rect,
-            ground,
-            Border {
-                color: ground,
-                width: BORDER_WIDTH,
-                radius: RADIUS.into(),
-            },
-        );
+        let border = Border {
+            color: ground,
+            width: BORDER_WIDTH,
+            radius: RADIUS.into(),
+        };
+        paint::fill_bordered(renderer, rect, ground, border);
         let Some(glyph_clip) = rect.intersection(&clip) else {
             return;
         };
@@ -195,18 +165,14 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
         );
     }
 
-    /// Draws a label starting at the label strip's inline start. Right to left, a label must
-    /// end at the strip's right edge: a label without right-to-left script is anchored there
-    /// with `Right`, and one with right-to-left script is measured once and placed by its
-    /// left edge with `Default`, which is the only alignment iced lays out correctly for
-    /// such text against an infinite width.
+    /// Draws a label against the inline start of the label strip: the left edge left to right,
+    /// the right edge (next to the checkbox) right to left.
     fn draw_label(
         &self,
         renderer: &mut iced::Renderer,
         geometry: &Geometry,
         row: Rectangle,
-        label: &str,
-        color: Color,
+        (label, color): (&str, Color),
         clip: Rectangle,
     ) {
         if label.is_empty() {
@@ -216,65 +182,17 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
             return;
         };
         let lane = geometry.label_lane();
-        let (x, align_x) = if !geometry.rtl {
-            (lane.x, text::Alignment::Default)
-        } else if has_rtl_script(label) {
-            (
-                lane.x + lane.width - measure(label, self.font, row.height),
-                text::Alignment::Default,
-            )
-        } else {
-            (lane.x + lane.width, text::Alignment::Right)
+        let area = Rectangle {
+            x: lane.x,
+            width: lane.width,
+            ..row
         };
-        renderer.fill_text(
-            label_text(label.to_owned(), self.font, row.height, align_x),
-            Point::new(x, row.center_y()),
+        let style = Style {
+            font: self.font,
+            size: TEXT_BODY,
             color,
-            row_clip,
-        );
+        };
+        let side = Side::of(CellAlign::Start, geometry.rtl);
+        paint::fill_line(renderer, label, side, area, style, row_clip);
     }
-}
-
-/// Label text with the checklist's size, line height and shaping.
-fn label_text<C: AsRef<str>>(
-    content: C,
-    font: Font,
-    row_height: f32,
-    align_x: text::Alignment,
-) -> Text<C, Font> {
-    let font = crate::app::theme::font_for_text(font, content.as_ref());
-    Text {
-        content,
-        bounds: Size::new(f32::INFINITY, row_height),
-        size: Pixels(TEXT_BODY),
-        line_height: crate::app::theme::cached_line_height(LINE_HEIGHT),
-        font,
-        align_x,
-        align_y: Vertical::Center,
-        shaping: text::Shaping::Auto,
-        wrapping: text::Wrapping::None,
-    }
-}
-
-/// Measured width of a single-line label.
-fn measure(label: &str, font: Font, row_height: f32) -> f32 {
-    RendererParagraph::with_text(label_text(
-        label,
-        font,
-        row_height,
-        text::Alignment::Default,
-    ))
-    .min_width()
-}
-
-/// Fills a quad with a border drawn on its inside.
-fn fill(renderer: &mut iced::Renderer, bounds: Rectangle, color: Color, border: Border) {
-    renderer.fill_quad(
-        renderer::Quad {
-            bounds,
-            border,
-            ..renderer::Quad::default()
-        },
-        color,
-    );
 }

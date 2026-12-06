@@ -38,7 +38,7 @@ Toggles (Show impassable, Food-producing only) are checkbox rows of the same met
 
 ### Splitters
 
-Each splitter occupies `SPLITTER_HIT_WIDTH` (8) of layout width between its neighbours as its pointer target, centred on a visible line `SPLITTER_LINE_WIDTH` (1) wide in `line`. Hovered, focused or dragged, the line becomes `SPLITTER_ACTIVE_LINE_WIDTH` (2) wide in `accent` and the cursor becomes `mouse::Interaction::ResizingColumn`. A focused splitter moves by `PANE_KEY_STEP` (16) per arrow key. The rail splitter is absent while the rail is collapsed, and the detail splitter while the detail pane is hidden.
+Each splitter occupies `SPLITTER_HIT_WIDTH` (8) of layout width between its neighbours as its pointer target, centred on a visible line `SPLITTER_LINE_WIDTH` (1) wide in `line`. Hovered, dragged or showing keyboard focus, the line becomes `SPLITTER_ACTIVE_LINE_WIDTH` (2) wide in `accent` and the cursor becomes `mouse::Interaction::ResizingColumn`. A focused splitter moves by `PANE_KEY_STEP` (16) per arrow key. The rail splitter is absent while the rail is collapsed, and the detail splitter while the detail pane is hidden.
 
 ### Results
 
@@ -88,7 +88,7 @@ Language and Appearance menus use the column menu frame. The language menu lists
 | Checked checkbox | box fill `accent`, check `on_accent` | fill `accent_strong` | | active-option outline | fill `line_strong` |
 | Count badge | ground `accent_soft`, text `accent_strong`, Mono Medium 11 px, `RADIUS_PILL` | | | | |
 
-Buttons are `BUTTON_WIDTH` (104) wide, or `BUTTON_WIDTH_COMPACT` (80) for Clear all in the rail header and Dismiss in the notice bar, and `BUTTON_HEIGHT` (32) high with `BUTTON_PADDING_INLINE` (12) inline padding and Sans Medium `TEXT_BODY` (13) labels; icon buttons are `ICON_BUTTON_SIZE` (28) square. All corners use `RADIUS` (2). The focus ring is `FOCUS_RING_WIDTH` (2) in `accent` drawn inside the control's bounds, so focus never changes layout. iced buttons and text fields change style instantly; only the palette mix and drawers animate.
+Buttons are `BUTTON_WIDTH` (104) wide, or `BUTTON_WIDTH_COMPACT` (80) for Clear all in the rail header and Dismiss in the notice bar, and `BUTTON_HEIGHT` (32) high with `BUTTON_PADDING_INLINE` (12) inline padding and Sans Medium `TEXT_BODY` (13) labels; icon buttons are `ICON_BUTTON_SIZE` (28) square. All corners use `RADIUS` (2). The focus ring is `FOCUS_RING_WIDTH` (2) in `accent` drawn inside the control's bounds, so focus never changes layout. Every focus indicator (the ring of buttons and toggles, the grid ring and active-column underline, the checklist's active-option outline and the splitter's accent line) follows the site's focus-visible rule: a mouse or touch press focuses a control, so its keys work and Tab continues from it, but draws no indicator; focus from Tab, F6 or a closing surface draws it, and a pointer-focused control shows it from the first key it handles. iced buttons and text fields change style instantly; only the palette mix and drawers animate.
 
 ## Typography
 
@@ -126,7 +126,7 @@ The palette is the 12 site tokens plus the mode. Derived colours are computed wi
 | `ok` | food-producing raw materials in cells, detail and legend |
 | `danger` | invalid field border and message, error title, notice rule |
 
-Derived: `surface_2` = mix(`surface`, `line`, `SURFACE_2_LINE_MIX` (0.5)), which reproduces the site's `--surface-2` in both modes, for toolbars, the grid header, pressed fills and the technical detail block. Odd rows are `zebra` = mix(`surface`, `paper`, `ZEBRA_PAPER_MIX` (0.5)); even rows are `surface`. A hovered row or option is mix(ground, `accent_soft`, `HOVER_ACCENT_MIX` (0.5)). The selected row is `accent_soft` with a `SELECTED_BAR_WIDTH` (3) `accent` bar at its inline start, and keeps both while hovered. The checklist's active option, shown only while the list has keyboard focus, gets an `ACTIVE_OPTION_OUTLINE` (1) `accent` outline inside the row. A focused grid draws a 2 px `accent` ring around its body.
+Derived: `surface_2` = mix(`surface`, `line`, `SURFACE_2_LINE_MIX` (0.5)), which reproduces the site's `--surface-2` in both modes, for toolbars, the grid header, pressed fills and the technical detail block. Odd rows are `zebra` = mix(`surface`, `paper`, `ZEBRA_PAPER_MIX` (0.5)); even rows are `surface`. A hovered row or option is mix(ground, `accent_soft`, `HOVER_ACCENT_MIX` (0.5)). The selected row is `accent_soft` with a `SELECTED_BAR_WIDTH` (3) `accent` bar at its inline start, and keeps both while hovered. The checklist's active option, shown only while the list shows keyboard focus, gets an `ACTIVE_OPTION_OUTLINE` (1) `accent` outline inside the row. A grid that shows keyboard focus draws a 2 px `accent` ring around its body.
 
 Coloured cell text stays on grounds where the site guarantees contrast: the site keeps `accent` at 4.5:1 or better on `paper`, `surface` and `accent_soft`, and every row ground here is `surface`, a mix of `surface` and `paper`, or `accent_soft`. Food-producing goods use `ok`, gold and silver use `accent`, river bonus cells use `accent_strong`.
 
@@ -184,7 +184,8 @@ Below `NARROW_BREAKPOINT` (768) the layout is narrow; the threshold matches the 
 - Header: three rows, `NARROW_HEADER_HEIGHT` (128) in total, with `NARROW_PADDING_INLINE` (12) inline padding. Row one (`NARROW_HEADER_ROW_HEIGHT` (52)) holds three equal cells separated by `NARROW_HEADER_GAP` (8): Filters with the active-filter badge, Details and About, each `TOUCH_TARGET` (44) high; at 320 px each cell is 93 px wide. The brand is omitted, because the host page already names the application. Row two (52) is the full-width search field, 44 high with 16 px text. Row three (`NARROW_STATUS_HEIGHT` (24)) shows the result count at the inline start and the build text at the inline end in Mono 12.
 - Rail and detail become overlay drawers over a `scrim`, `DRAWER_RAIL_WIDTH` (320) and `DRAWER_DETAIL_WIDTH` (360) wide, each limited to the viewport width minus `DRAWER_EDGE_GAP` (48), full window height, with a shadow and a Close button in their header. The filter drawer slides from the inline start and the detail drawer from the inline end. A tap on a row opens the detail drawer; keyboard selection does not, and Space opens it. Changing filters keeps the filter drawer open. A tap on the scrim, the Close button or Escape closes the drawer and returns focus to its opener.
 - The grid fills the width. Rows are `GRID_ROW_HEIGHT_TOUCH` (40) high, checklist rows `CHECKLIST_ROW_HEIGHT_TOUCH` (40), and every button, field and icon target is at least `TOUCH_TARGET` (44). The toolbar is `NARROW_TOOLBAR_HEIGHT` (52) high and drops the legend, which moves to the bottom of the column menu. Menus and the About dialog are limited to the viewport minus `DIALOG_MARGIN` (16) on each side.
-- Touch: a drag on the grid scrolls it; after `TOUCH_SLOP` (8) of movement the drag locks to its dominant axis, and movement below that is a tap that selects. Checklists scroll the same way, and a tap toggles an option. Scrollbar thumbs are `SCROLLBAR_THUMB_WIDTH_TOUCH` (4) wide. Column resizing stays available through its handles and the keyboard. There is no fling.
+- Touch: a drag on the grid scrolls it; after `TOUCH_SLOP` (8) of movement the drag locks to its dominant axis, and movement below that is a tap that selects. Checklists scroll the same way, and a tap toggles an option. A scroll starts from the press position, so the content is under the finger from the first step instead of trailing it by the slop. A tap focuses the grid or the list as a click does, and a tap elsewhere unfocuses it.
+- One pointer owns a gesture from its press to its release, in the grid, the checklists and the splitters: a second finger or another mouse button neither ends nor redirects a resize, a thumb drag, a pan or a touch scroll. Scrollbar thumbs are `SCROLLBAR_THUMB_WIDTH_TOUCH` (4) wide. Column resizing stays available through its handles and the keyboard. There is no fling.
 - In the wide layout docked widths shrink, detail first, so the grid keeps `GRID_MIN_WIDTH` (420). When both panes are at their minimum and the grid still lacks room, the detail pane collapses; showing it again collapses the rail.
 
 ## Keyboard
@@ -219,7 +220,7 @@ The narrow order is Filters, Details, About, search, Columns, grid; the drawers 
 | ArrowLeft, ArrowRight | splitter | move the splitter by 16 px on screen |
 | PageUp, PageDown, Home, End | detail region | scroll the detail content |
 
-The active column starts at the sorted column and is drawn with a `ACTIVE_COLUMN_UNDERLINE` (2) `accent` underline in the header while the grid has focus. Selection by keyboard scrolls the row fully into view. The About dialog lists these keys.
+The active column starts at the sorted column and is drawn with a `ACTIVE_COLUMN_UNDERLINE` (2) `accent` underline in the header while the grid shows keyboard focus. Selection by keyboard scrolls the row fully into view. The About dialog lists these keys.
 
 ## Limits
 

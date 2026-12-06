@@ -1,9 +1,13 @@
-//! Custom widgets: the virtualized result grid and checklist on a shared windowing core, the
-//! pane splitter, and the focus ring that makes stock controls keyboard operable.
+//! Custom widgets: the virtualized result grid and checklist on a shared windowing core, with
+//! shared drawing primitives, input rules and focus state; the pane splitter; and the focus ring
+//! that makes stock controls keyboard operable.
 
 mod anchor;
 pub(crate) mod checklist;
+mod focus;
 mod focus_ring;
+mod input;
+mod paint;
 pub(crate) mod result_grid;
 mod splitter;
 pub(crate) mod window;

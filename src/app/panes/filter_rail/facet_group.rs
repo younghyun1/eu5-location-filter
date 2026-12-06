@@ -134,7 +134,6 @@ fn checklist<'a>(
     filters: &'a FilterSet,
 ) -> Element<'a, Message> {
     let facet = ui.facet;
-    let folded = ui.folded;
     let narrow = ctx.is_narrow();
     let rows = FacetRows {
         facet,
@@ -155,15 +154,14 @@ fn checklist<'a>(
         .max_visible_rows(CHECKLIST_MAX_VISIBLE_ROWS)
         .touch(narrow)
         .empty_text(ctx.t(Text::ChecklistEmpty))
-        // An index outside the list cannot come from the widget; answering with the group's
-        // current fold state keeps the callback total without changing any state.
-        .on_toggle(move |index, selected| match options.value(index) {
-            Some(value) => Message::Filter(FilterMessage::Toggle {
-                facet,
-                value,
-                selected,
-            }),
-            None => Message::Filter(FilterMessage::Fold { facet, folded }),
+        .on_toggle(move |index, selected| {
+            options.value(index).map(|value| {
+                Message::Filter(FilterMessage::Toggle {
+                    facet,
+                    value,
+                    selected,
+                })
+            })
         })
         .into()
 }

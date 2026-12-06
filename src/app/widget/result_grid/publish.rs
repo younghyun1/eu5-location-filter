@@ -53,6 +53,23 @@ impl<Message> ResultGrid<'_, Message> {
         }
     }
 
+    /// Publishes a dragged width for a column, when the column is still shown.
+    pub(super) fn request_column_width(
+        &self,
+        shell: &mut Shell<'_, Message>,
+        metrics: &Metrics,
+        column: ColumnId,
+        width: f32,
+    ) {
+        let slot = metrics
+            .strip
+            .position(column)
+            .and_then(|index| metrics.strip.slot(index));
+        if let Some(slot) = slot {
+            self.request_width(shell, slot, width);
+        }
+    }
+
     /// Publishes a detail request for a location.
     pub(super) fn request_detail(&self, shell: &mut Shell<'_, Message>, id: LocationId) {
         if let Some(on_show_detail) = &self.on_show_detail {

@@ -1,17 +1,17 @@
-//! Checklist tests: list height, inline geometry in both directions, key navigation, the tap
-//! test, script detection, and simulator flows that find rows by the labels `operate` reports.
+//! Checklist tests: list height, inline geometry in both directions, key navigation, and
+//! simulator flows that find rows by the labels `operate` reports. Event handling against the
+//! tree state is tested in `input_tests`.
 
 use iced::{Point, Rectangle};
 
-use super::geometry::{Geometry, Nav, has_rtl_script, is_tap, list_height, navigate};
+use super::geometry::{Geometry, Nav, list_height, navigate};
 use super::model::ChecklistModel;
 use crate::app::layout::{
-    CHECK_LABEL_GAP, CHECKBOX_SIZE, CHECKLIST_PADDING_INLINE, CHECKLIST_ROW_HEIGHT,
-    SCROLLBAR_WIDTH, TOUCH_SLOP,
+    CHECK_LABEL_GAP, CHECKBOX_SIZE, CHECKLIST_PADDING_INLINE, CHECKLIST_ROW_HEIGHT, SCROLLBAR_WIDTH,
 };
 
 /// Row source over fixed labels and checked states; the option index is the row index.
-struct Rows(Vec<(&'static str, bool)>);
+pub(super) struct Rows(pub(super) Vec<(&'static str, bool)>);
 
 impl ChecklistModel for Rows {
     fn row_count(&self) -> usize {
@@ -169,24 +169,6 @@ fn navigation_moves_and_clamps() {
     assert_eq!(navigate(0, Nav::Next, 0, 6), None);
 }
 
-#[test]
-fn taps_stay_within_the_slop() {
-    let start = Point::new(0.0, 0.0);
-    assert!(is_tap(start, Point::new(3.0, 4.0)));
-    assert!(is_tap(start, Point::new(0.0, TOUCH_SLOP)));
-    assert!(!is_tap(start, Point::new(6.0, 8.0)));
-}
-
-#[test]
-fn detects_right_to_left_script() {
-    assert!(!has_rtl_script("Paris"));
-    assert!(!has_rtl_script("Москва"));
-    assert!(!has_rtl_script("서울"));
-    assert!(has_rtl_script("باريس"));
-    assert!(has_rtl_script("עברית"));
-    assert!(has_rtl_script("Isfahan اصفهان"));
-}
-
 /// Simulator flows: rows are found through the labels `operate` reports.
 #[cfg(not(target_family = "wasm"))]
 mod simulator {
@@ -207,7 +189,7 @@ mod simulator {
         Checklist::new(rows)
             .id(Id::new("test.checklist"))
             .font(Font::DEFAULT)
-            .on_toggle(TestMessage::Toggle)
+            .on_toggle(|option, checked| Some(TestMessage::Toggle(option, checked)))
             .into()
     }
 

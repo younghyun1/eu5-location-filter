@@ -7,13 +7,13 @@ use iced::{Border, Color, Rectangle};
 
 use super::grid::ResultGrid;
 use super::metrics::Metrics;
-use super::paint::{self, Side, Style};
-use super::state::{Axis, GridDrag, GridState};
+use super::state::{Axis, Gesture, GridState};
 use crate::app::layout::{
     ACTIVE_COLUMN_UNDERLINE, BORDER_WIDTH, FOCUS_RING_WIDTH, GRID_CELL_PADDING_INLINE,
     SCROLLBAR_THUMB_WIDTH, SCROLLBAR_THUMB_WIDTH_TOUCH, SPLITTER_ACTIVE_LINE_WIDTH,
 };
 use crate::app::theme::{TEXT_BODY, TEXT_TITLE, ThumbState, sans_for};
+use crate::app::widget::paint::{self, Block, Side, Style};
 use crate::app::widget::window;
 
 /// Space between the empty-state title and body.
@@ -37,7 +37,8 @@ pub(super) fn chrome<Message>(
     };
     paint::fill_rect(renderer, rule.intersection(&clip), palette.line_strong);
     dividers(grid, state, metrics, renderer, clip);
-    if state.focused {
+    // Shown for keyboard focus only; focus taken by a mouse or touch press draws nothing.
+    if state.focus.is_visible() {
         if let Some(active) = grid.active_slot(state, &metrics.strip) {
             let underline = Rectangle {
                 x: frame.screen_x(active.start, active.width, metrics.offset_x),
@@ -87,10 +88,7 @@ fn dividers<Message>(
     let Some(area) = area.intersection(&clip) else {
         return;
     };
-    let dragged = match state.drag {
-        Some(GridDrag::Resize { column, .. }) => Some(column),
-        _ => None,
-    };
+    let dragged = state.gesture.resized_column();
     for slot in metrics.strip.visible(metrics.offset_x, frame.body.width) {
         let active = dragged == Some(slot.id) || state.hovered_edge == Some(slot.id);
         let (width, color) = if active {
@@ -110,9 +108,9 @@ fn dividers<Message>(
 
 /// Thumb colour state for one axis.
 fn thumb_state(state: &GridState, axis: Axis) -> ThumbState {
-    match (state.drag, axis) {
-        (Some(GridDrag::VerticalThumb { .. }), Axis::Vertical)
-        | (Some(GridDrag::HorizontalThumb { .. }), Axis::Horizontal) => ThumbState::Dragged,
+    match (state.gesture, axis) {
+        (Gesture::VerticalThumb { .. }, Axis::Vertical)
+        | (Gesture::HorizontalThumb { .. }, Axis::Horizontal) => ThumbState::Dragged,
         _ if state.hovered_lane == Some(axis) => ThumbState::Hovered,
         _ => ThumbState::Idle,
     }
@@ -141,13 +139,10 @@ fn thumbs<Message>(
             width,
             height: thumb.length,
         };
-        draw_thumb(
-            renderer,
-            bounds,
-            clip,
-            grid.palette
-                .scrollbar_thumb(thumb_state(state, Axis::Vertical)),
-        );
+        let color = grid
+            .palette
+            .scrollbar_thumb(thumb_state(state, Axis::Vertical));
+        paint::fill_thumb(renderer, bounds, clip, color);
     }
     if let Some(thumb) = metrics.horizontal_thumb(metrics.offset_x) {
         let lane = frame.horizontal_lane;
@@ -158,28 +153,11 @@ fn thumbs<Message>(
             width: thumb.length,
             height,
         };
-        draw_thumb(
-            renderer,
-            bounds,
-            clip,
-            grid.palette
-                .scrollbar_thumb(thumb_state(state, Axis::Horizontal)),
-        );
+        let color = grid
+            .palette
+            .scrollbar_thumb(thumb_state(state, Axis::Horizontal));
+        paint::fill_thumb(renderer, bounds, clip, color);
     }
-}
-
-/// One rounded thumb when it is inside the clip; the chrome layer clips it.
-fn draw_thumb(renderer: &mut iced::Renderer, bounds: Rectangle, clip: Rectangle, color: Color) {
-    if bounds.intersection(&clip).is_none() {
-        return;
-    }
-    let radius = bounds.width.min(bounds.height) / 2.0;
-    let border = Border {
-        color: Color::TRANSPARENT,
-        width: 0.0,
-        radius: radius.into(),
-    };
-    paint::fill_bordered(renderer, bounds, color, border);
 }
 
 /// Empty-state title and body, centred in the body.
@@ -226,16 +204,12 @@ fn empty<Message>(
             );
         }
         if !grid.empty_body.is_empty() && width > 0.0 {
-            let top = title.y + title.height + EMPTY_GAP;
-            paint::fill_block(
-                renderer,
-                grid.empty_body,
-                full.center_x(),
-                top,
+            let block = Block {
+                center_x: full.center_x(),
+                top: title.y + title.height + EMPTY_GAP,
                 width,
-                body_style,
-                body,
-            );
+            };
+            paint::fill_block(renderer, grid.empty_body, block, body_style, body);
         }
     });
 }

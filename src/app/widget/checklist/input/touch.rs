@@ -1,14 +1,15 @@
 //! Touch handling of the checklist: a drag scrolls the list, a short touch is a tap that toggles
-//! the row under the press.
+//! the row under the press. Only the finger that started a touch continues or ends it.
 
 use iced::advanced::Shell;
 use iced::{mouse, touch};
 
-use super::super::geometry::{Geometry, is_tap};
+use super::super::geometry::Geometry;
 use super::super::list::Checklist;
 use super::super::model::ChecklistModel;
-use super::super::state::ChecklistState;
+use super::super::state::{ChecklistState, Gesture};
 use super::{refresh_hover, set_offset};
+use crate::app::widget::input;
 
 impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
     /// Touch: drag past `TOUCH_SLOP` scrolls, a shorter touch is a tap that toggles the row
@@ -28,55 +29,64 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
                     mouse::Cursor::Levitating(_) => return,
                     mouse::Cursor::Unavailable => position,
                 };
-                if !geometry.bounds.contains(point) {
-                    if state.focused {
-                        state.focused = false;
-                        shell.request_redraw();
-                    }
+                // Focus follows a finger press as it follows a mouse press.
+                let inside = geometry.bounds.contains(point);
+                if state.focus.press(inside) {
+                    shell.request_redraw();
+                }
+                if !inside {
                     return;
                 }
-                state.touch = Some((id, position, position));
-                state.touch_row = geometry.row_at(point, state.offset);
-                state.touch_scrolling = false;
+                // A second finger, or a finger during a thumb drag, does not take the list
+                // over; the same finger pressing again lost its lift and starts afresh.
+                if matches!(state.gesture, Gesture::Idle) || state.gesture.is_held_by_finger(id) {
+                    state.gesture = Gesture::TouchTap {
+                        finger: id,
+                        start: position,
+                        row: geometry.row_at(point, state.offset),
+                    };
+                }
                 if geometry.is_scrollable() {
                     shell.capture_event();
                 }
             }
             touch::Event::FingerMoved { id, position } => {
-                let Some((finger, start, last)) = state.touch else {
+                if !state.gesture.is_held_by_finger(id) {
                     return;
+                }
+                let last = match state.gesture {
+                    Gesture::TouchTap { start, .. } => input::drag_origin(start, position),
+                    Gesture::TouchScroll { last, .. } => Some(last),
+                    Gesture::Idle | Gesture::Thumb { .. } => None,
                 };
-                if finger != id {
-                    return;
+                if let Some(last) = last {
+                    state.gesture = Gesture::TouchScroll {
+                        finger: id,
+                        last: position,
+                    };
+                    if geometry.is_scrollable()
+                        && set_offset(
+                            state,
+                            geometry.clamp(state.offset + (last.y - position.y)),
+                            shell,
+                        )
+                    {
+                        refresh_hover(state, geometry, cursor, shell);
+                    }
                 }
-                if !state.touch_scrolling && !is_tap(start, position) {
-                    state.touch_scrolling = true;
-                }
-                if state.touch_scrolling
-                    && geometry.is_scrollable()
-                    && set_offset(
-                        state,
-                        geometry.clamp(state.offset + (last.y - position.y)),
-                        shell,
-                    )
-                {
-                    refresh_hover(state, geometry, cursor, shell);
-                }
-                state.touch = Some((finger, start, position));
                 if geometry.is_scrollable() {
                     shell.capture_event();
                 }
             }
             touch::Event::FingerLifted { id, .. } => {
-                let Some((finger, _, _)) = state.touch else {
-                    return;
-                };
-                if finger != id {
+                if !state.gesture.is_held_by_finger(id) {
                     return;
                 }
-                let tapped = state.touch_row.take().filter(|_| !state.touch_scrolling);
-                state.touch = None;
-                state.touch_scrolling = false;
+                let tapped = match state.gesture {
+                    Gesture::TouchTap { row, .. } => row,
+                    _ => None,
+                };
+                state.gesture = Gesture::Idle;
                 if let Some(row) = tapped.filter(|row| *row < geometry.count) {
                     state.active = Some(row);
                     self.toggle(row, shell);
@@ -85,10 +95,8 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
                 }
             }
             touch::Event::FingerLost { id, .. } => {
-                if state.touch.is_some_and(|(finger, _, _)| finger == id) {
-                    state.touch = None;
-                    state.touch_row = None;
-                    state.touch_scrolling = false;
+                if state.gesture.is_held_by_finger(id) {
+                    state.gesture = Gesture::Idle;
                 }
             }
         }

@@ -1,23 +1,24 @@
-//! Drawing primitives shared by the grid's draw passes: rectangles and single-line labels.
+//! Drawing primitives shared by the result grid and the checklists: rectangles, scrollbar
+//! thumbs and labels, so both widgets shape, place and clip text by one set of rules.
 //!
-//! Labels are drawn with infinite bounds so a narrow cell never wraps, and clipped by the
+//! Labels are drawn with infinite bounds so a narrow cell or row never wraps, and clipped by the
 //! caller's layer. `fill_text` positions text by the anchor its alignment selects, and iced only
 //! relayouts a single right-to-left line for `Alignment::Default` (anchored at its left edge),
-//! so right-aligned or centred labels that contain a right-to-left run are measured once and
-//! drawn with `Default` from the computed left edge. Everything else needs no measurement.
+//! so a right-aligned or centred label that may hold a right-to-left run is measured and drawn
+//! with `Default` from the computed left edge. Everything else needs no measurement.
+
+mod measure;
+#[cfg(test)]
+mod tests;
 
 use iced::advanced::renderer::{Quad, Renderer as _};
-use iced::advanced::text::{
-    Alignment, Paragraph as _, Renderer as TextRenderer, Shaping, Text, Wrapping,
-};
+use iced::advanced::text::{Alignment, Renderer as _, Shaping, Text, Wrapping};
 use iced::alignment::Vertical;
 use iced::{Border, Color, Font, Pixels, Point, Rectangle, Size};
 
 use crate::app::theme::LINE_HEIGHT;
 use crate::app::view_model::CellAlign;
-
-/// Paragraph type of the application renderer, used only to measure right-to-left labels.
-type Measure = <iced::Renderer as TextRenderer>::Paragraph;
+use measure::measured_width;
 
 /// Screen side a label hugs inside its span.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,17 +55,11 @@ pub(super) struct Style {
 /// Fills a rectangle when there is one.
 pub(super) fn fill_rect(renderer: &mut iced::Renderer, bounds: Option<Rectangle>, color: Color) {
     if let Some(bounds) = bounds {
-        renderer.fill_quad(
-            Quad {
-                bounds,
-                ..Quad::default()
-            },
-            color,
-        );
+        fill_bordered(renderer, bounds, color, Border::default());
     }
 }
 
-/// Fills a rectangle with a border and corner radius.
+/// Fills a rectangle with a border, drawn inside its bounds, and corner radius.
 pub(super) fn fill_bordered(
     renderer: &mut iced::Renderer,
     bounds: Rectangle,
@@ -79,6 +74,25 @@ pub(super) fn fill_bordered(
         },
         color,
     );
+}
+
+/// Fills one scrollbar thumb with fully rounded ends when any of it is inside `clip`; the
+/// caller's layer does the clipping.
+pub(super) fn fill_thumb(
+    renderer: &mut iced::Renderer,
+    bounds: Rectangle,
+    clip: Rectangle,
+    color: Color,
+) {
+    if bounds.intersection(&clip).is_none() {
+        return;
+    }
+    let radius = bounds.width.min(bounds.height) / 2.0;
+    let border = Border {
+        radius: radius.into(),
+        ..Border::default()
+    };
+    fill_bordered(renderer, bounds, color, border);
 }
 
 /// Whether text may hold a right-to-left run: Hebrew, Arabic, Syriac, Thaana, NKo and their
@@ -97,7 +111,9 @@ pub(super) fn may_be_rtl(content: &str) -> bool {
         })
 }
 
-/// Text value with this module's fixed shaping, wrapping and line height.
+/// Text value with the shared shaping, wrapping and line height. The face goes through
+/// `font_for_text` and the line height through `cached_line_height`, so every label a widget
+/// draws or measures picks its font and its text-cache key the same way.
 fn text<C: AsRef<str>>(
     content: C,
     bounds: Size,
@@ -117,23 +133,6 @@ fn text<C: AsRef<str>>(
         shaping: Shaping::Auto,
         wrapping: Wrapping::None,
     }
-}
-
-/// Width of a label laid out within `max_width`.
-fn measured_width(content: &str, style: Style, max_width: f32) -> f32 {
-    let mut probe = text(
-        content,
-        Size::new(max_width, f32::INFINITY),
-        style,
-        Alignment::Default,
-        Vertical::Top,
-    );
-    if max_width.is_finite() {
-        probe.wrapping = Wrapping::Word;
-    }
-    <Measure as iced::advanced::text::Paragraph>::with_text(probe)
-        .min_bounds()
-        .width
 }
 
 /// Anchor x and alignment that put a label against `side` of `left..right`.
@@ -184,16 +183,30 @@ pub(super) fn fill_line(
     );
 }
 
-/// Draws wrapping text centred horizontally on `center_x` within `width`, starting at `top`.
+/// Where and how wide a block of wrapping text is.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Block {
+    /// Horizontal centre.
+    pub(super) center_x: f32,
+    /// Top edge.
+    pub(super) top: f32,
+    /// Width the text wraps within.
+    pub(super) width: f32,
+}
+
+/// Draws wrapping text centred horizontally in `block`.
 pub(super) fn fill_block(
     renderer: &mut iced::Renderer,
     content: &str,
-    center_x: f32,
-    top: f32,
-    width: f32,
+    block: Block,
     style: Style,
     clip: Rectangle,
 ) {
+    let Block {
+        center_x,
+        top,
+        width,
+    } = block;
     let (x, align_x) = if may_be_rtl(content) {
         (
             center_x - measured_width(content, style, width) / 2.0,
@@ -202,13 +215,13 @@ pub(super) fn fill_block(
     } else {
         (center_x, Alignment::Center)
     };
-    let mut block = text(
+    let mut wrapped = text(
         content.to_owned(),
         Size::new(width, clip.height),
         style,
         align_x,
         Vertical::Top,
     );
-    block.wrapping = Wrapping::Word;
-    renderer.fill_text(block, Point::new(x, top), style.color, clip);
+    wrapped.wrapping = Wrapping::Word;
+    renderer.fill_text(wrapped, Point::new(x, top), style.color, clip);
 }

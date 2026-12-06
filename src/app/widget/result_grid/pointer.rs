@@ -9,10 +9,10 @@ use iced::mouse::{self, Button, Cursor, ScrollDelta};
 
 use super::grid::ResultGrid;
 use super::metrics::{Hit, Metrics};
-use super::state::{Axis, GridDrag, GridState};
-use crate::app::layout::SCROLLBAR_MIN_THUMB;
+use super::state::{Axis, Gesture, GridState, Pointer};
+use super::thumbs::{grab_horizontal, grab_vertical, horizontal_offset, vertical_offset};
 use crate::app::message::SelectionSource;
-use crate::app::widget::window;
+use crate::app::widget::input;
 
 /// Dispatches one mouse event.
 pub(super) fn handle<Message>(
@@ -28,24 +28,18 @@ pub(super) fn handle<Message>(
         mouse::Event::CursorMoved { position } => {
             moved(grid, state, metrics, *position, cursor, shell)
         }
-        mouse::Event::ButtonPressed(Button::Left) => match cursor.position_over(bounds) {
-            Some(point) => press(grid, state, metrics, point, shell),
-            None => {
-                if state.focused {
-                    state.focused = false;
-                    shell.request_redraw();
-                }
-            }
-        },
-        mouse::Event::ButtonPressed(Button::Middle) => {
-            if let Some(point) = cursor.position_over(bounds) {
-                state.drag = Some(GridDrag::Pan { last: point });
-                shell.capture_event();
+        mouse::Event::ButtonPressed(button @ (Button::Left | Button::Middle)) => {
+            let point = cursor.position_over(bounds);
+            if *button == Button::Left && state.focus.press(point.is_some()) {
                 shell.request_redraw();
             }
+            if let Some(point) = point {
+                press(grid, state, metrics, *button, point, shell);
+            }
         }
-        mouse::Event::ButtonReleased(_) => {
-            if state.drag.take().is_some() {
+        mouse::Event::ButtonReleased(button) => {
+            if state.gesture.is_held_by_button(*button) {
+                state.gesture = Gesture::Idle;
                 shell.capture_event();
                 shell.request_redraw();
             }
@@ -70,23 +64,50 @@ pub(super) fn handle<Message>(
     }
 }
 
-/// Left press inside the grid: focus, then sort, start a resize, select, or grab a thumb.
+/// Left or middle press inside the grid. While another pointer or button owns a gesture the
+/// press does nothing, so it cannot end, redirect or replace that gesture. Otherwise the left
+/// button sorts, starts a resize, selects, or grabs a thumb, and the middle button starts a pan.
 fn press<Message>(
+    grid: &ResultGrid<'_, Message>,
+    state: &mut GridState,
+    metrics: &Metrics,
+    button: Button,
+    point: Point,
+    shell: &mut Shell<'_, Message>,
+) {
+    if state.gesture.is_held_by_button(button) {
+        // The release that should have ended this button's gesture never arrived.
+        state.gesture = Gesture::Idle;
+    }
+    if !state.gesture.is_idle() {
+        return;
+    }
+    if button == Button::Middle {
+        state.gesture = Gesture::Pan { last: point };
+    } else {
+        left_press(grid, state, metrics, point, shell);
+    }
+    shell.capture_event();
+    shell.request_redraw();
+}
+
+/// What a left press does to the thing under it.
+fn left_press<Message>(
     grid: &ResultGrid<'_, Message>,
     state: &mut GridState,
     metrics: &Metrics,
     point: Point,
     shell: &mut Shell<'_, Message>,
 ) {
-    state.focused = true;
     match metrics.hit(point) {
         Some(Hit::Edge(index)) => {
             if let Some(slot) = metrics.strip.slot(index) {
-                state.drag = Some(GridDrag::Resize {
+                state.gesture = Gesture::Resize {
                     column: slot.id,
                     start_x: point.x,
                     start_width: slot.width,
-                });
+                    by: Pointer::Mouse,
+                };
             }
         }
         Some(Hit::Header(index)) => {
@@ -107,67 +128,10 @@ fn press<Message>(
         Some(Hit::HorizontalLane) => grab_horizontal(state, metrics, point),
         None => {}
     }
-    shell.capture_event();
-    shell.request_redraw();
 }
 
-/// Starts a vertical thumb drag; a press on the track first centres the thumb on the pointer.
-fn grab_vertical(state: &mut GridState, metrics: &Metrics, point: Point) {
-    let Some(thumb) = metrics.vertical_thumb(metrics.offset_y) else {
-        return;
-    };
-    let along = point.y - metrics.frame.vertical_lane.y;
-    let grab = if along >= thumb.start && along <= thumb.start + thumb.length {
-        along - thumb.start
-    } else {
-        state.offset_y = vertical_offset(metrics, along - thumb.length / 2.0);
-        thumb.length / 2.0
-    };
-    state.drag = Some(GridDrag::VerticalThumb { grab });
-}
-
-/// Starts a horizontal thumb drag, measured from the inline start of the lane.
-fn grab_horizontal(state: &mut GridState, metrics: &Metrics, point: Point) {
-    let Some(thumb) = metrics.horizontal_thumb(metrics.offset_x) else {
-        return;
-    };
-    let along = metrics.frame.lane_inline(point.x);
-    let grab = if along >= thumb.start && along <= thumb.start + thumb.length {
-        along - thumb.start
-    } else {
-        state.offset_x = horizontal_offset(metrics, along - thumb.length / 2.0);
-        thumb.length / 2.0
-    };
-    state.drag = Some(GridDrag::HorizontalThumb { grab });
-}
-
-/// Vertical offset for a thumb start along the body height.
-fn vertical_offset(metrics: &Metrics, start: f32) -> f32 {
-    let track = metrics.frame.body.height;
-    let offset = window::offset_for_thumb(
-        start,
-        metrics.content_height(),
-        track,
-        track,
-        SCROLLBAR_MIN_THUMB,
-    );
-    metrics.clamp_y(offset)
-}
-
-/// Horizontal offset for a thumb start along the body width.
-fn horizontal_offset(metrics: &Metrics, start: f32) -> f32 {
-    let track = metrics.frame.body.width;
-    let content = metrics.strip.content_width();
-    metrics.clamp_x(window::offset_for_thumb(
-        start,
-        content,
-        track,
-        track,
-        SCROLLBAR_MIN_THUMB,
-    ))
-}
-
-/// Pointer movement: continues a drag, or updates hover.
+/// Pointer movement: continues the mouse's own gesture, or updates hover when there is none.
+/// A finger's gesture is left alone.
 fn moved<Message>(
     grid: &ResultGrid<'_, Message>,
     state: &mut GridState,
@@ -177,43 +141,40 @@ fn moved<Message>(
     shell: &mut Shell<'_, Message>,
 ) {
     let frame = &metrics.frame;
-    match state.drag {
-        Some(GridDrag::Resize {
+    match state.gesture {
+        Gesture::Resize {
             column,
             start_x,
             start_width,
-        }) => {
-            if let Some(slot) = metrics
-                .strip
-                .position(column)
-                .and_then(|index| metrics.strip.slot(index))
-            {
-                grid.request_width(
-                    shell,
-                    slot,
-                    start_width + frame.to_inline(position.x - start_x),
-                );
-            }
+            by: Pointer::Mouse,
+        } => {
+            let width = start_width + frame.to_inline(position.x - start_x);
+            grid.request_column_width(shell, metrics, column, width);
             shell.capture_event();
         }
-        Some(GridDrag::VerticalThumb { grab }) => {
+        Gesture::VerticalThumb { grab } => {
             let offset = vertical_offset(metrics, position.y - frame.vertical_lane.y - grab);
             set_offsets(state, metrics.offset_x, offset, shell);
             shell.capture_event();
         }
-        Some(GridDrag::HorizontalThumb { grab }) => {
+        Gesture::HorizontalThumb { grab } => {
             let offset = horizontal_offset(metrics, frame.lane_inline(position.x) - grab);
             set_offsets(state, offset, metrics.offset_y, shell);
             shell.capture_event();
         }
-        Some(GridDrag::Pan { last }) => {
+        Gesture::Pan { last } => {
             // Content follows the pointer physically in both directions.
             let offset = metrics.clamp_x(metrics.offset_x - frame.to_inline(position.x - last.x));
-            state.drag = Some(GridDrag::Pan { last: position });
+            state.gesture = Gesture::Pan { last: position };
             set_offsets(state, offset, metrics.offset_y, shell);
             shell.capture_event();
         }
-        None => hover(state, metrics, cursor, shell),
+        Gesture::Idle => hover(state, metrics, cursor, shell),
+        Gesture::Resize {
+            by: Pointer::Finger(_),
+            ..
+        }
+        | Gesture::Touch { .. } => {}
     }
 }
 
@@ -229,6 +190,23 @@ pub(super) fn set_offsets<Message>(
         state.offset_y = y;
         shell.request_redraw();
     }
+}
+
+/// Scrolls to the given offsets, then recomputes hover: the content moved under a cursor that
+/// stayed where it was, so another row is under it now.
+pub(super) fn scroll_to<Message>(
+    state: &mut GridState,
+    metrics: &Metrics,
+    x: f32,
+    y: f32,
+    cursor: Cursor,
+    shell: &mut Shell<'_, Message>,
+) {
+    let mut moved = *metrics;
+    moved.offset_x = x;
+    moved.offset_y = y;
+    set_offsets(state, x, y, shell);
+    hover(state, &moved, cursor, shell);
 }
 
 /// Recomputes the hovered row, resize edge and scrollbar lane under the cursor.
@@ -271,21 +249,13 @@ fn wheel<Message>(
     cursor: Cursor,
     shell: &mut Shell<'_, Message>,
 ) {
-    let (dx, dy) = match delta {
-        ScrollDelta::Lines { x, y } => (window::lines_to_pixels(x), window::lines_to_pixels(y)),
-        ScrollDelta::Pixels { x, y } => (x, y),
-    };
-    let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
-    let (mut dx, mut dy) = (finite(dx), finite(dy));
+    let (mut dx, mut dy) = input::wheel_pixels(delta);
     if state.modifiers.shift() && dx == 0.0 {
         dx = dy;
         dy = 0.0;
     }
-    let mut moved = *metrics;
-    moved.offset_x = metrics.clamp_x(metrics.offset_x - metrics.frame.to_inline(dx));
-    moved.offset_y = metrics.clamp_y(metrics.offset_y - dy);
-    set_offsets(state, moved.offset_x, moved.offset_y, shell);
-    // Content moved under a still cursor, so the hovered row changed too.
-    hover(state, &moved, cursor, shell);
+    let x = metrics.clamp_x(metrics.offset_x - metrics.frame.to_inline(dx));
+    let y = metrics.clamp_y(metrics.offset_y - dy);
+    scroll_to(state, metrics, x, y, cursor, shell);
     shell.capture_event();
 }

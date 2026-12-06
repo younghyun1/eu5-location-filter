@@ -11,7 +11,7 @@ use iced::{Event, Length, Rectangle, Size, mouse};
 use super::geometry::{Geometry, list_height};
 use super::list::Checklist;
 use super::model::ChecklistModel;
-use super::state::ChecklistState;
+use super::state::{ChecklistState, Gesture};
 
 impl<Message, M: ChecklistModel> Widget<Message, iced::Theme, iced::Renderer>
     for Checklist<'_, Message, M>
@@ -115,7 +115,7 @@ impl<Message, M: ChecklistModel> Widget<Message, iced::Theme, iced::Renderer>
         _renderer: &iced::Renderer,
     ) -> mouse::Interaction {
         let state = tree.state.downcast_ref::<ChecklistState>();
-        if state.thumb_grab.is_some() {
+        if matches!(state.gesture, Gesture::Thumb { .. }) {
             return mouse::Interaction::Grabbing;
         }
         let bounds = layout.bounds();

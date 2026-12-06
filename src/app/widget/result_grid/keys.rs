@@ -4,14 +4,15 @@
 
 use iced::advanced::Shell;
 use iced::keyboard::{self, Key, key::Named};
+use iced::mouse::Cursor;
 
 use super::grid::ResultGrid;
 use super::metrics::Metrics;
-use super::pointer::set_offsets;
+use super::pointer::scroll_to;
 use super::state::GridState;
 use crate::app::layout::COLUMN_KEY_STEP;
 use crate::app::message::SelectionSource;
-use crate::app::widget::window;
+use crate::app::widget::{input, window};
 
 /// Row movement requested by a key.
 #[derive(Clone, Copy, Debug)]
@@ -30,12 +31,14 @@ enum Step {
     Last,
 }
 
-/// Dispatches one keyboard event.
+/// Dispatches one keyboard event. `cursor` is where the pointer rests, so a key that scrolls
+/// can move the hover highlight to the row that ends up under it.
 pub(super) fn handle<Message>(
     grid: &ResultGrid<'_, Message>,
     state: &mut GridState,
     metrics: &Metrics,
     event: &keyboard::Event,
+    cursor: Cursor,
     shell: &mut Shell<'_, Message>,
 ) {
     let (key, modifiers) = match event {
@@ -47,25 +50,33 @@ pub(super) fn handle<Message>(
         keyboard::Event::KeyReleased { .. } => return,
     };
     state.modifiers = modifiers;
-    if !state.focused || modifiers.control() || modifiers.alt() || modifiers.logo() {
+    if !state.focus.is_focused() || !input::is_plain(modifiers) {
         return;
     }
-    let handled = match key.as_ref() {
-        Key::Named(Named::ArrowUp) => select(grid, state, metrics, Step::Previous, shell),
-        Key::Named(Named::ArrowDown) => select(grid, state, metrics, Step::Next, shell),
-        Key::Named(Named::PageUp) => select(grid, state, metrics, Step::PageUp, shell),
-        Key::Named(Named::PageDown) => select(grid, state, metrics, Step::PageDown, shell),
-        Key::Named(Named::Home) => select(grid, state, metrics, Step::First, shell),
-        Key::Named(Named::End) => select(grid, state, metrics, Step::Last, shell),
-        Key::Named(Named::ArrowLeft) if modifiers.shift() => {
+    let row_step = match key.as_ref() {
+        Key::Named(Named::ArrowUp) => Some(Step::Previous),
+        Key::Named(Named::ArrowDown) => Some(Step::Next),
+        Key::Named(Named::PageUp) => Some(Step::PageUp),
+        Key::Named(Named::PageDown) => Some(Step::PageDown),
+        Key::Named(Named::Home) => Some(Step::First),
+        Key::Named(Named::End) => Some(Step::Last),
+        _ => None,
+    };
+    let handled = match (row_step, key.as_ref()) {
+        (Some(step), _) => select(grid, state, metrics, step, cursor, shell),
+        (None, Key::Named(Named::ArrowLeft)) if modifiers.shift() => {
             resize(grid, state, metrics, -1.0, shell)
         }
-        Key::Named(Named::ArrowRight) if modifiers.shift() => {
+        (None, Key::Named(Named::ArrowRight)) if modifiers.shift() => {
             resize(grid, state, metrics, 1.0, shell)
         }
-        Key::Named(Named::ArrowLeft) => move_column(grid, state, metrics, -1, shell),
-        Key::Named(Named::ArrowRight) => move_column(grid, state, metrics, 1, shell),
-        Key::Named(Named::Enter) => match grid.active_slot(state, &metrics.strip) {
+        (None, Key::Named(Named::ArrowLeft)) => {
+            move_column(grid, state, metrics, -1, cursor, shell)
+        }
+        (None, Key::Named(Named::ArrowRight)) => {
+            move_column(grid, state, metrics, 1, cursor, shell)
+        }
+        (None, Key::Named(Named::Enter)) => match grid.active_slot(state, &metrics.strip) {
             Some(slot) => {
                 state.active_column = Some(slot.id);
                 grid.request_sort(shell, slot.id);
@@ -73,16 +84,20 @@ pub(super) fn handle<Message>(
             }
             None => false,
         },
-        Key::Named(Named::Space) | Key::Character(" ") => match grid.selected {
+        (None, _) if input::is_space(key) => match grid.selected {
             Some(id) => {
                 grid.request_detail(shell, id);
                 true
             }
             None => false,
         },
-        _ => false,
+        (None, _) => false,
     };
     if handled {
+        // The keyboard is in use, so the focus ring and active column show from here on.
+        if state.focus.used_keyboard() {
+            shell.request_redraw();
+        }
         shell.capture_event();
     }
 }
@@ -94,6 +109,7 @@ fn select<Message>(
     state: &mut GridState,
     metrics: &Metrics,
     step: Step,
+    cursor: Cursor,
     shell: &mut Shell<'_, Message>,
 ) -> bool {
     let Some(last) = metrics.rows.checked_sub(1) else {
@@ -112,7 +128,8 @@ fn select<Message>(
         (Some(row), Step::PageDown) => row.saturating_add(page).min(last),
     };
     let offset = window::scroll_into_view(metrics.offset_y, target, metrics.row_height, body);
-    set_offsets(state, metrics.offset_x, metrics.clamp_y(offset), shell);
+    let offset = metrics.clamp_y(offset);
+    scroll_to(state, metrics, metrics.offset_x, offset, cursor, shell);
     grid.select_row(state, shell, target, SelectionSource::Keyboard);
     shell.request_redraw();
     true
@@ -125,6 +142,7 @@ fn move_column<Message>(
     state: &mut GridState,
     metrics: &Metrics,
     screen_step: i8,
+    cursor: Cursor,
     shell: &mut Shell<'_, Message>,
 ) -> bool {
     let strip = &metrics.strip;
@@ -149,7 +167,7 @@ fn move_column<Message>(
     let width = slot.start + slot.width - start;
     let wanted = window::span_into_view(metrics.offset_x, start, width, metrics.frame.body.width);
     let offset = metrics.clamp_x(wanted);
-    set_offsets(state, offset, metrics.offset_y, shell);
+    scroll_to(state, metrics, offset, metrics.offset_y, cursor, shell);
     shell.request_redraw();
     true
 }
