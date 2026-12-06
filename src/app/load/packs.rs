@@ -14,20 +14,19 @@ use crate::lang_pack::{
 };
 
 /// Desktop: decodes compressed pack bytes and validates them against the dataset for
-/// `expected`, on a worker thread that has the dataset and the engine's dictionary digest but
-/// not the engine. The pack is paired by that digest, as `validate_fetched_pack` pairs it
-/// through the engine, so neither target hashes the whole dictionary again for every pack.
-/// Pairing failures are `AppError::PackMismatch`, structural ones `InvalidData`, as classified
-/// in the language pack contract.
+/// `expected`, on a worker thread that has a clone of the engine's dataset and dictionary
+/// digest but not the engine. The pack is paired by that digest, as `validate_fetched_pack`
+/// pairs it through the engine, so neither target hashes the whole dictionary again for every
+/// pack. Pairing failures are `AppError::PackMismatch`, structural ones `InvalidData`, as
+/// classified in the language pack contract.
 #[cfg(feature = "desktop")]
 pub(crate) fn validate_pack_bytes(
     bytes: &[u8],
-    dataset: &crate::model::Dataset,
-    dictionary_digest: u64,
+    paired: &crate::lang_pack::DigestedDataset,
     expected: GameLanguage,
 ) -> Result<ValidatedLanguagePack, AppError> {
     let stored = decode_pack(bytes)?;
-    crate::lang_pack::validate_paired(stored, dataset, expected, dictionary_digest)
+    crate::lang_pack::validate_paired(stored, paired, expected)
 }
 
 /// Browser: decodes fetched pack bytes and validates them through `engine`, with the same
@@ -88,7 +87,7 @@ mod tests {
     use crate::AppError;
     use crate::filter::FilterEngine;
     use crate::filter::test_fixture::{fixture, fixture_pack};
-    use crate::lang_pack::{GameLanguage, dictionary_digest, encode_pack};
+    use crate::lang_pack::{DigestedDataset, GameLanguage, encode_pack};
 
     #[test]
     fn fetch_path_is_relative_and_carries_the_build() {
@@ -102,10 +101,10 @@ mod tests {
     #[test]
     fn garbage_bytes_fail_without_panicking() {
         let engine = FilterEngine::new(Arc::new(fixture()));
-        let (dataset, digest) = (engine.dataset(), engine.dictionary_digest());
+        let paired = engine.digested_dataset();
         let french = GameLanguage::French;
-        assert!(validate_pack_bytes(&[], dataset, digest, french).is_err());
-        assert!(validate_pack_bytes(b"not a pack", dataset, digest, french).is_err());
+        assert!(validate_pack_bytes(&[], paired, french).is_err());
+        assert!(validate_pack_bytes(b"not a pack", paired, french).is_err());
         assert!(validate_fetched_pack(&[], &engine, french).is_err());
         assert!(validate_fetched_pack(b"not a pack", &engine, french).is_err());
     }
@@ -115,15 +114,18 @@ mod tests {
         let dataset = Arc::new(fixture());
         let engine = FilterEngine::new(Arc::clone(&dataset));
         let bytes = encode_pack(&fixture_pack(&dataset))?;
-        let digest = engine.dictionary_digest();
-        assert_eq!(digest, dictionary_digest(&dataset.stored.dictionary));
+        let paired = engine.digested_dataset();
+        assert_eq!(
+            paired.digest(),
+            DigestedDataset::new(Arc::clone(&dataset)).digest()
+        );
         let korean = GameLanguage::Korean;
-        assert!(validate_pack_bytes(&bytes, &dataset, digest, korean).is_ok());
+        assert!(validate_pack_bytes(&bytes, paired, korean).is_ok());
         assert!(validate_fetched_pack(&bytes, &engine, korean).is_ok());
         // Asked for as another language, the pack is a mismatch on either path.
         let french = GameLanguage::French;
         assert!(matches!(
-            validate_pack_bytes(&bytes, &dataset, digest, french),
+            validate_pack_bytes(&bytes, paired, french),
             Err(AppError::PackMismatch(_))
         ));
         assert!(matches!(
@@ -135,11 +137,9 @@ mod tests {
         if let Some(text) = other.stored.dictionary.first_mut() {
             text.push('x');
         }
-        let other = Arc::new(other);
-        let other_engine = FilterEngine::new(Arc::clone(&other));
-        let other_digest = other_engine.dictionary_digest();
+        let other_engine = FilterEngine::new(Arc::new(other));
         assert!(matches!(
-            validate_pack_bytes(&bytes, &other, other_digest, korean),
+            validate_pack_bytes(&bytes, other_engine.digested_dataset(), korean),
             Err(AppError::PackMismatch(_))
         ));
         assert!(matches!(
