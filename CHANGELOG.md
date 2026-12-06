@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Remove the temporary file that a killed write left beside a bundle, pack or font the next time the same file is written, once the process that made it has exited: Linux tells by the process ID, other systems by the file being more than a day old. Only regular files named after that target in its own directory are considered.
 - Build the data core alone (`--no-default-features`) without warnings: the gold and silver check and `memchr` are compiled only with the interface.
 - Lower the dictionary text limit from 32 MiB to 16 MiB, the expanded limit of the location bundle that holds the dictionary, which always refused a larger dictionary first.
 - Move focus to a facet group's fold button when its clear button clears the group and disappears. Focus used to be lost, so Tab started again from the first control.
