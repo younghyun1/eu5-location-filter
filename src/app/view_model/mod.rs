@@ -43,4 +43,3 @@ pub(crate) use row::{CellAlign, CellFont, RowContext, tone_color, write_cell};
 pub(crate) use selection::is_selected;
 pub(crate) use selection::{active_filter_count, clear, selected_count, set_selected};
 pub(crate) use sort::{SortState, column_for_sort, sort_from_token, sort_token};
-pub(crate) use view_state::LocationKeys;

@@ -23,6 +23,6 @@ pub(crate) use limits::MAX_SEARCH_BYTES;
 pub(crate) use limits::VIEW_STATE_MAX_LEN;
 #[cfg(test)]
 pub(crate) use resolve::ResolvedView;
-pub(crate) use resolve::{LocationKeys, resolve};
+pub(crate) use resolve::resolve;
 #[cfg(test)]
 pub(crate) use text::{escape_into, unescape};

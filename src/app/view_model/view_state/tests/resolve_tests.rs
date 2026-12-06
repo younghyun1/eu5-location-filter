@@ -4,24 +4,8 @@
 //! producing the documented wire keys (symbol identifiers, kind and presence words, tier digits,
 //! `!` for the missing value).
 
-use super::fixture::{BOREAL, EVORA, FOREST, HILLS, Loaded, MOUNTAINS, STOCKHOLM, dataset};
-use crate::app::view_model::view_state::LocationKeys;
+use super::fixture::{BOREAL, EVORA, FOREST, HILLS, Loaded, MOUNTAINS, STOCKHOLM};
 use crate::model::{LocationId, LocationKind};
-
-#[test]
-fn location_keys_find_by_binary_search() {
-    let data = dataset();
-    let keys = LocationKeys::build(&data);
-    assert_eq!(keys.find(&data, "stockholm"), Some(LocationId(0)));
-    assert_eq!(keys.find(&data, "baltic_sea"), Some(LocationId(1)));
-    assert_eq!(keys.find(&data, "évora"), Some(LocationId(2)));
-    assert_eq!(keys.find(&data, "Stockholm"), None);
-    assert_eq!(keys.find(&data, ""), None);
-    assert_eq!(LocationKeys::default().find(&data, "stockholm"), None);
-    // Keys are symbols, not names: the dictionary still holds the key text.
-    assert_eq!(data.symbol(STOCKHOLM), Some("stockholm"));
-    assert_eq!(data.symbol(EVORA), Some("évora"));
-}
 
 #[test]
 fn kind_defaults_follow_the_three_states() {
@@ -72,9 +56,17 @@ fn selection_resolves_by_key() {
     let loaded = Loaded::new();
     let selected = |text: &str| loaded.resolve(text).and_then(|view| view.selected);
     assert_eq!(selected("s1~l.stockholm"), Some(LocationId(0)));
+    assert_eq!(selected("s1~l.baltic_sea"), Some(LocationId(1)));
     assert_eq!(selected("s1~l.!C3!A9vora"), Some(LocationId(2)));
     assert_eq!(selected("s1~l.atlantis"), None);
     assert_eq!(selected("s1"), None);
+    // The match is on the key bytes: a display name is not a key, even though the dictionary
+    // holds it, and neither is a symbol that no location uses as its key.
+    assert_eq!(loaded.dataset.symbol(STOCKHOLM), Some("stockholm"));
+    assert_eq!(loaded.dataset.symbol(EVORA), Some("évora"));
+    assert_eq!(selected("s1~l.Stockholm"), None);
+    assert_eq!(selected("s1~l.!C3!89vora"), None);
+    assert_eq!(selected("s1~l.hills"), None);
 }
 
 #[test]

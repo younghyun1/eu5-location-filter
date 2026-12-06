@@ -75,7 +75,7 @@ pub(super) fn apply_pending_view_state(app: &mut App) -> Task<Message> {
         // A rejected string leaves the view unchanged; the next report replaces it upstream.
         Err(_rejected) => return Task::none(),
     };
-    let resolved = resolve(&raw, &data.options, &data.location_keys, &data.dataset);
+    let resolved = resolve(&raw, &data.options, &data.dataset);
     app.filters = resolved.filters;
     app.sort = resolved.sort;
     app.selection = resolved.selected;

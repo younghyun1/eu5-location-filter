@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::app::i18n::Locale;
 use crate::app::view_model::view_state::{
-    LocationKeys, ResolvedView, ViewSnapshot, decode, encode_into, resolve,
+    ResolvedView, ViewSnapshot, decode, encode_into, resolve,
 };
 use crate::app::view_model::{FacetOptions, SortState};
 use crate::filter::FilterSet;
@@ -155,27 +155,20 @@ pub(super) struct Loaded {
     pub(super) dataset: Dataset,
     /// Option lists in English.
     pub(super) options: FacetOptions,
-    /// Sorted location keys.
-    pub(super) keys: LocationKeys,
 }
 
 impl Loaded {
-    /// Builds options and keys for the fixture.
+    /// Builds the option lists of the fixture.
     pub(super) fn new() -> Self {
         let dataset = dataset();
         let options = FacetOptions::build(Labels::new(&dataset, None), Locale::EnUs);
-        let keys = LocationKeys::build(&dataset);
-        Self {
-            dataset,
-            options,
-            keys,
-        }
+        Self { dataset, options }
     }
 
     /// Decodes and resolves a string; `None` when the whole string is rejected.
     pub(super) fn resolve(&self, text: &str) -> Option<ResolvedView> {
         let raw = decode(text).ok()?;
-        Some(resolve(&raw, &self.options, &self.keys, &self.dataset))
+        Some(resolve(&raw, &self.options, &self.dataset))
     }
 
     /// Canonical string of a resolved view.

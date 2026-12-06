@@ -5,48 +5,6 @@ use crate::app::view_model::{FacetId, FacetOptions, OptionValue, SortState, set_
 use crate::filter::FilterSet;
 use crate::model::{Dataset, LocationId, LocationKind};
 
-/// Location IDs sorted by key text, built once per dataset load, so a selected key resolves by
-/// binary search without a per-dataset hash map of strings.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct LocationKeys {
-    sorted: Vec<LocationId>,
-}
-
-impl LocationKeys {
-    /// Sorts every location by its key text.
-    #[must_use]
-    pub(crate) fn build(dataset: &Dataset) -> Self {
-        let mut sorted: Vec<LocationId> = dataset
-            .stored
-            .locations
-            .iter()
-            .map(|record| record.id)
-            .collect();
-        sorted.sort_unstable_by(|left, right| key_of(dataset, *left).cmp(key_of(dataset, *right)));
-        Self { sorted }
-    }
-
-    /// Location with this key.
-    #[must_use]
-    pub(crate) fn find(&self, dataset: &Dataset, key: &str) -> Option<LocationId> {
-        match self
-            .sorted
-            .binary_search_by(|id| key_of(dataset, *id).cmp(key))
-        {
-            Ok(position) => self.sorted.get(position).copied(),
-            Err(_) => None,
-        }
-    }
-}
-
-/// Key text of a location; empty for an ID outside the dataset, which `build` never stores.
-fn key_of(dataset: &Dataset, id: LocationId) -> &str {
-    dataset
-        .location(id)
-        .and_then(|record| dataset.symbol(record.key))
-        .unwrap_or_default()
-}
-
 /// A view state ready to replace the application's filter, sort and selection state.
 #[derive(Clone, Debug)]
 pub(crate) struct ResolvedView {
@@ -59,12 +17,12 @@ pub(crate) struct ResolvedView {
 }
 
 /// Resolves facet items through each facet's option list (dropping unknown items and missing
-/// values where a facet has none) and the selected key through `keys`.
+/// values where a facet has none) and the selected key against the location keys of
+/// `dataset`.
 #[must_use]
 pub(crate) fn resolve(
     raw: &RawViewState,
     options: &FacetOptions,
-    keys: &LocationKeys,
     dataset: &Dataset,
 ) -> ResolvedView {
     let mut filters = FilterSet {
@@ -91,7 +49,7 @@ pub(crate) fn resolve(
         }
     }
     let selected = match raw.selected.as_deref() {
-        Some(key) => keys.find(dataset, key),
+        Some(key) => location_with_key(dataset, key),
         None => None,
     };
     ResolvedView {
@@ -99,6 +57,18 @@ pub(crate) fn resolve(
         sort: raw.sort,
         selected,
     }
+}
+
+/// Location whose key is exactly `key`, found in one pass over the records. A view state names
+/// at most one location and the host sends at most one per page load, so a lookup table built
+/// at every start would cost more than every search it could ever answer.
+fn location_with_key(dataset: &Dataset, key: &str) -> Option<LocationId> {
+    dataset
+        .stored
+        .locations
+        .iter()
+        .find(|record| dataset.symbol(record.key) == Some(key))
+        .map(|record| record.id)
 }
 
 /// Selects every item that names an option of the facet and returns how many did.

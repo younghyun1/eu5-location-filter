@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::app::i18n::Locale;
 use crate::app::load::LoadedData;
-use crate::app::view_model::{FacetOptions, LocationKeys, SortState};
+use crate::app::view_model::{FacetOptions, SortState};
 use crate::filter::{FilterEngine, FilterSet};
 use crate::model::{Dataset, LocationId};
 
@@ -22,13 +22,10 @@ pub(crate) struct DataState {
     pub(crate) results_revision: u64,
     /// Checklist option lists with labels folded for the active game language.
     pub(crate) options: FacetOptions,
-    /// Location key lookup for view-state selection, built once per dataset.
-    pub(crate) location_keys: LocationKeys,
 }
 
 impl DataState {
-    /// Builds the option lists for `locale`, the location key lookup, and the first result set
-    /// for `filters` and `sort`.
+    /// Builds the option lists for `locale` and the first result set for `filters` and `sort`.
     #[must_use]
     pub(crate) fn new(
         data: LoadedData,
@@ -38,7 +35,6 @@ impl DataState {
     ) -> Self {
         let LoadedData { dataset, engine } = data;
         let options = FacetOptions::build(engine.labels(), locale);
-        let location_keys = LocationKeys::build(&dataset);
         let results = engine.apply(filters, sort.field, sort.ascending);
         Self {
             dataset,
@@ -46,7 +42,6 @@ impl DataState {
             results,
             results_revision: 0,
             options,
-            location_keys,
         }
     }
 }

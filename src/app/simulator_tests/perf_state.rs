@@ -1,6 +1,7 @@
 //! Local timings of state changes over the committed bundles: installing the dataset, building
-//! the option lists, a search keystroke, a locale change with and without a language pack, and
-//! the view-state report that follows every message once a browser host is connected.
+//! the option lists, resolving the selected location of a view state, a search keystroke, a
+//! locale change with and without a language pack, and the view-state report that follows
+//! every message once a browser host is connected.
 //!
 //! Ignored by default. Run with `cargo test --lib perf -- --ignored --nocapture
 //! --test-threads=1`. Each figure is one constructor or one `update` call, without `view`.
@@ -18,6 +19,7 @@ use crate::app::message::{FilterMessage, LoadMessage, Message, SettingsMessage};
 use crate::app::state::App;
 use crate::app::theme::PALETTE_DARK;
 use crate::app::update::update;
+use crate::app::view_model::view_state::{decode, resolve};
 use crate::app::view_model::{FacetId, FacetOptions};
 use crate::lang_pack::GameLanguage;
 
@@ -62,6 +64,7 @@ fn measures_state_updates() -> Result<(), AppError> {
     installs()?;
     let mut app = real_app(Platform::Desktop)?;
     option_builds(&app)?;
+    selections(&app)?;
     let search = searches(&mut app);
     locale_changes(&mut app);
     pack_changes(&mut app)?;
@@ -97,6 +100,37 @@ fn option_builds(app: &App) -> Result<(), AppError> {
         drop(black_box(options));
     }
     summary("build every option list", samples);
+    Ok(())
+}
+
+/// Resolving a view state that selects the last location, the longest search for a key. The
+/// host sends at most one view state per page load.
+fn selections(app: &App) -> Result<(), AppError> {
+    let Some(data) = app.data() else {
+        return Err(missing_data());
+    };
+    let key = data
+        .dataset
+        .stored
+        .locations
+        .last()
+        .and_then(|record| data.dataset.symbol(record.key));
+    let raw = match key.map(|key| decode(&format!("s1~l.{key}"))) {
+        Some(Ok(raw)) => raw,
+        Some(Err(_)) | None => {
+            return Err(AppError::InvalidData(
+                "the last location key is not plain view-state text".to_owned(),
+            ));
+        }
+    };
+    let mut samples = Vec::with_capacity(SAMPLES);
+    for _ in 0..SAMPLES {
+        let started = Instant::now();
+        let view = resolve(&raw, &data.options, &data.dataset);
+        samples.push(started.elapsed());
+        assert!(view.selected.is_some());
+    }
+    summary("resolve a view state selecting the last location", samples);
     Ok(())
 }
 
