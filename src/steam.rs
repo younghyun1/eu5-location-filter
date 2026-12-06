@@ -23,7 +23,7 @@ const REQUIRED_MAP_FILES: &[&str] = &[
 pub struct GameInstallation {
     /// Directory containing the installed executable and `game` directory.
     pub root: PathBuf,
-    /// Build ID from Steam's app manifest, or zero for an explicit non-Steam path.
+    /// Build ID from Steam's app manifest, or zero for an explicit path that has no manifest.
     pub build_id: u64,
 }
 
@@ -110,10 +110,23 @@ pub fn discover(game_dir: Option<&Path>) -> Result<GameInstallation, AppError> {
 }
 
 fn validate_explicit(path: &Path) -> Result<GameInstallation, AppError> {
-    let build_id = manifest_for_game_root(path)
-        .and_then(|manifest| read_manifest(&manifest).ok())
-        .map_or(0, |(_, build_id)| build_id);
-    validate(path, build_id)
+    validate(path, explicit_build_id(path)?)
+}
+
+/// Build ID for an explicitly named game directory.
+///
+/// A directory outside a Steam library, or one whose library has no manifest for the game,
+/// is build zero. A manifest that exists but cannot be read or parsed is an error: writing
+/// build zero for it would make that import pair with every other build-zero import.
+fn explicit_build_id(path: &Path) -> Result<u64, AppError> {
+    let Some(manifest) = manifest_for_game_root(path) else {
+        return Ok(0);
+    };
+    match read_manifest(&manifest) {
+        Ok((_, build_id)) => Ok(build_id),
+        Err(AppError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => Ok(0),
+        Err(error) => Err(error),
+    }
 }
 
 fn validate(path: &Path, build_id: u64) -> Result<GameInstallation, AppError> {
