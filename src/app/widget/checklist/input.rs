@@ -180,8 +180,10 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
 
 /// Reconciles state with the current rows and bounds. A changed row count means the rows were
 /// replaced (the option search changed), so the list returns to its top: the old offset would
-/// show an arbitrary slice of the new rows. The bounds can also change with the layout, which
-/// only clamps the offset.
+/// show an arbitrary slice of the new rows. The keyboard-active row is forgotten with it, since
+/// its index names another option now and could lie below the rows on screen; the next key
+/// starts from the first visible row, as after a Tab focus. The bounds can also change with the
+/// layout, which only clamps the offset.
 fn sync<Message>(state: &mut ChecklistState, geometry: &Geometry, shell: &mut Shell<'_, Message>) {
     let count = geometry.count;
     if count != state.last_row_count {
@@ -195,10 +197,7 @@ fn sync<Message>(state: &mut ChecklistState, geometry: &Geometry, shell: &mut Sh
                 row: None,
             };
         }
-        state.active = match (state.active, count.checked_sub(1)) {
-            (Some(row), Some(last)) => Some(row.min(last)),
-            _ => None,
-        };
+        state.active = None;
         shell.request_redraw();
     }
     let _ = set_offset(state, geometry.clamp(state.offset), shell);
