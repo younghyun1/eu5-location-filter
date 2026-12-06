@@ -7,15 +7,15 @@ use crate::app::view_model::{CellTone, ColumnId, RowContext, tone_color, write_c
 use crate::lang_pack::Labels;
 use crate::model::LocationId;
 
-/// Text and tone of one cell of a location in the fixture, English.
-fn cell(location: u32, column: ColumnId) -> (String, CellTone) {
+/// Text and tone of one cell of a location in the fixture, English. A location the fixture
+/// lacks has no tone, so neither a text nor a tone assertion can pass for it.
+fn cell(location: u32, column: ColumnId) -> (String, Option<CellTone>) {
     let data = dataset();
     let context = english_context(&data);
     let mut buffer = String::from("stale text that must be replaced");
-    let tone = match data.location(LocationId(location)) {
-        Some(record) => write_cell(&mut buffer, &context, record, column),
-        None => CellTone::Ink,
-    };
+    let tone = data
+        .location(LocationId(location))
+        .map(|record| write_cell(&mut buffer, &context, record, column));
     (buffer, tone)
 }
 
@@ -119,13 +119,18 @@ fn tones_follow_the_contract() {
             ColumnId::RiverLevel => CellTone::River,
             _ => CellTone::Ink,
         };
-        assert_eq!(cell(0, column).1, expected, "wheat location {column:?}");
+        assert_eq!(
+            cell(0, column).1,
+            Some(expected),
+            "wheat location {column:?}"
+        );
     }
-    assert_eq!(cell(2, ColumnId::RawMaterial).1, CellTone::Precious);
-    assert_eq!(cell(3, ColumnId::RawMaterial).1, CellTone::Ink);
-    assert_eq!(cell(1, ColumnId::RawMaterial).1, CellTone::Ink);
-    assert_eq!(cell(1, ColumnId::RiverLevel).1, CellTone::Ink);
-    assert_eq!(cell(3, ColumnId::RiverLevel).1, CellTone::River);
+    assert_eq!(cell(2, ColumnId::RawMaterial).1, Some(CellTone::Precious));
+    assert_eq!(cell(3, ColumnId::RawMaterial).1, Some(CellTone::Ink));
+    assert_eq!(cell(1, ColumnId::RawMaterial).1, Some(CellTone::Ink));
+    assert_eq!(cell(1, ColumnId::RiverLevel).1, Some(CellTone::Ink));
+    assert_eq!(cell(3, ColumnId::RiverLevel).1, Some(CellTone::River));
+    assert_eq!(cell(99, ColumnId::RiverLevel).1, None, "no such location");
 }
 
 #[test]
