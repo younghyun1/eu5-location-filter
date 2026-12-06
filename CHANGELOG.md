@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Reject Paradox and Steam metadata files nested deeper than 64 levels with a parse error; such a file within the size limits used to overflow the stack and abort the process.
 - Measure the optimized browser package at 9.4 MB raw and 5.5 MB gzip, against 14.3 MB and 8.3 MB for the previous interface on the same data.
 - Ship the IBM Plex Sans and Mono faces unmodified and give every subset font its own family name, because the IBM Plex licence reserves the name for unmodified fonts.
 - Replace the Slint interface with iced 0.14 on desktop and in the browser (wgpu with a WebGL 2 fallback). The result grid and the checklists are custom widgets that draw only visible rows. Slint and its royalty-free licence attribution are removed; the About dialog lists iced, IBM Plex and Noto licences.
