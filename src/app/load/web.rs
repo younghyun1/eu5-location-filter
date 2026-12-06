@@ -16,8 +16,8 @@ use crate::app::host;
 use crate::app::i18n::{FontPack, Text};
 use crate::app::message::{LoadMessage, Message};
 use crate::app::state::LaunchPaths;
+use crate::filter::FilterEngine;
 use crate::lang_pack::GameLanguage;
-use crate::model::Dataset;
 use crate::{AppError, embedded};
 
 /// Decodes the embedded bundles now (called after `LoadMessage::Painted`) and answers with
@@ -42,9 +42,9 @@ pub(crate) fn start(_launch: &LaunchPaths, generation: u64, _force: bool) -> Tas
 }
 
 /// Fetches `lang/<pack_file_name(language, build_id)>` with `PACK_MAX_BYTES` and answers with
-/// `LoadMessage::LanguagePackFetched`; update validates the bytes.
-pub(crate) fn language_pack(language: GameLanguage, dataset: &Arc<Dataset>) -> Task<Message> {
-    let Some(path) = pack_fetch_path(language, dataset.stored.build_id) else {
+/// `LoadMessage::LanguagePackFetched`; update validates the bytes through `engine`.
+pub(crate) fn language_pack(language: GameLanguage, engine: &FilterEngine) -> Task<Message> {
+    let Some(path) = pack_fetch_path(language, engine.dataset().stored.build_id) else {
         return Task::done(pack_message(
             language,
             Err(AppError::InvalidData(format!(

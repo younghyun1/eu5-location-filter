@@ -14,17 +14,20 @@ use crate::lang_pack::{
 };
 
 /// Desktop: decodes compressed pack bytes and validates them against the dataset for
-/// `expected`, on a worker thread that has the dataset but not the engine. Pairing failures
-/// are `AppError::PackMismatch`, structural ones `InvalidData`, as classified in the language
-/// pack contract.
+/// `expected`, on a worker thread that has the dataset and the engine's dictionary digest but
+/// not the engine. The pack is paired by that digest, as `validate_fetched_pack` pairs it
+/// through the engine, so neither target hashes the whole dictionary again for every pack.
+/// Pairing failures are `AppError::PackMismatch`, structural ones `InvalidData`, as classified
+/// in the language pack contract.
 #[cfg(feature = "desktop")]
 pub(crate) fn validate_pack_bytes(
     bytes: &[u8],
     dataset: &crate::model::Dataset,
+    dictionary_digest: u64,
     expected: GameLanguage,
 ) -> Result<ValidatedLanguagePack, AppError> {
     let stored = decode_pack(bytes)?;
-    crate::lang_pack::validate_pack(stored, dataset, expected)
+    crate::lang_pack::validate_paired(stored, dataset, expected, dictionary_digest)
 }
 
 /// Browser: decodes fetched pack bytes and validates them through `engine`, with the same
@@ -85,7 +88,7 @@ mod tests {
     use crate::AppError;
     use crate::filter::FilterEngine;
     use crate::filter::test_fixture::{fixture, fixture_pack};
-    use crate::lang_pack::{GameLanguage, encode_pack};
+    use crate::lang_pack::{GameLanguage, dictionary_digest, encode_pack};
 
     #[test]
     fn fetch_path_is_relative_and_carries_the_build() {
@@ -98,12 +101,13 @@ mod tests {
 
     #[test]
     fn garbage_bytes_fail_without_panicking() {
-        let dataset = fixture();
-        assert!(validate_pack_bytes(&[], &dataset, GameLanguage::French).is_err());
-        assert!(validate_pack_bytes(b"not a pack", &dataset, GameLanguage::French).is_err());
         let engine = FilterEngine::new(Arc::new(fixture()));
-        assert!(validate_fetched_pack(&[], &engine, GameLanguage::French).is_err());
-        assert!(validate_fetched_pack(b"not a pack", &engine, GameLanguage::French).is_err());
+        let (dataset, digest) = (engine.dataset(), engine.dictionary_digest());
+        let french = GameLanguage::French;
+        assert!(validate_pack_bytes(&[], dataset, digest, french).is_err());
+        assert!(validate_pack_bytes(b"not a pack", dataset, digest, french).is_err());
+        assert!(validate_fetched_pack(&[], &engine, french).is_err());
+        assert!(validate_fetched_pack(b"not a pack", &engine, french).is_err());
     }
 
     #[test]
@@ -111,13 +115,15 @@ mod tests {
         let dataset = Arc::new(fixture());
         let engine = FilterEngine::new(Arc::clone(&dataset));
         let bytes = encode_pack(&fixture_pack(&dataset))?;
+        let digest = engine.dictionary_digest();
+        assert_eq!(digest, dictionary_digest(&dataset.stored.dictionary));
         let korean = GameLanguage::Korean;
-        assert!(validate_pack_bytes(&bytes, &dataset, korean).is_ok());
+        assert!(validate_pack_bytes(&bytes, &dataset, digest, korean).is_ok());
         assert!(validate_fetched_pack(&bytes, &engine, korean).is_ok());
         // Asked for as another language, the pack is a mismatch on either path.
         let french = GameLanguage::French;
         assert!(matches!(
-            validate_pack_bytes(&bytes, &dataset, french),
+            validate_pack_bytes(&bytes, &dataset, digest, french),
             Err(AppError::PackMismatch(_))
         ));
         assert!(matches!(
@@ -131,8 +137,9 @@ mod tests {
         }
         let other = Arc::new(other);
         let other_engine = FilterEngine::new(Arc::clone(&other));
+        let other_digest = other_engine.dictionary_digest();
         assert!(matches!(
-            validate_pack_bytes(&bytes, &other, korean),
+            validate_pack_bytes(&bytes, &other, other_digest, korean),
             Err(AppError::PackMismatch(_))
         ));
         assert!(matches!(

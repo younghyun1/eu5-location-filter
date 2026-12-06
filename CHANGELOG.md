@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Validate an embedded language pack on desktop with the dictionary digest the engine keeps, as the browser already does, instead of hashing the whole dataset dictionary again on the worker thread for every pack.
 - Give a pack or font request in the browser a 60 second deadline covering the request and its body. A shared link now waits for the page language's pack, so a request that never settled would have kept the link unapplied and the address reports silent.
 - Open the About links in the default browser on Windows. The opener was `xdg-open` on every system except macOS, so the three links did nothing there.
 - Ignore Ctrl+F while a drawer is still sliding out. The browser's search field is hidden until the slide ends, so the key used to close an open menu and then focus nothing.

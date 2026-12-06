@@ -142,6 +142,14 @@ impl FilterEngine {
         &self.dataset
     }
 
+    /// `lang_pack::dictionary_digest` of the dataset, computed once when the engine was built
+    /// or restored. The desktop pack worker holds the dataset but not the engine, so it takes
+    /// this value along and pairs a pack with it, as the browser does through the engine.
+    #[must_use]
+    pub const fn dictionary_digest(&self) -> u64 {
+        self.dictionary_digest
+    }
+
     /// Language of the active section: the installed pack's, else English.
     #[must_use]
     pub fn active_language(&self) -> GameLanguage {
@@ -160,7 +168,8 @@ impl FilterEngine {
     /// Validates a decoded pack against this engine's dataset, pairing it by the dictionary
     /// digest kept from when the engine was restored. The browser validates fetched packs
     /// here, inside update on the page's only thread, where hashing the whole dictionary
-    /// again for every pack would lengthen the pause.
+    /// again for every pack would lengthen the pause; the desktop worker takes the same
+    /// digest through [`Self::dictionary_digest`].
     pub fn validate_language_pack(
         &self,
         stored: StoredLanguagePack,
