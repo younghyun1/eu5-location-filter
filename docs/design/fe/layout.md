@@ -66,7 +66,7 @@ The scrollable content has `DETAIL_PADDING` (16) padding: a colour block `DETAIL
 
 - Loading: a `loading_veil` covers the window, and a card `LOADING_CARD_WIDTH` (440) wide (ground `surface`, border `line_strong`, shadow) shows the stage text in Sans SemiBold `TEXT_TITLE` (16), a progress bar `PROGRESS_HEIGHT` (4) high with a `line` track and an `accent` fill, and `format.progress` in Mono `TEXT_META` (12). The bar reflects reported progress and never animates on its own. The browser paints this shell before decoding the bundle.
 - Load error: an `error_veil` covers the window, and a card `ERROR_CARD_WIDTH` (640) wide shows `error.title` in Sans SemiBold `TEXT_HEADING` (20) `danger`, the family message in `ink`, the technical detail in Mono `TEXT_META` (12) `ink_muted` on `surface_2`, and the hint. On desktop it also has the installation directory field and the Retry and Rebuild data buttons; Retry is the primary button. The browser shows `error.hint.web` and no controls.
-- Notices: a failed language or font pack, or a pack from another build, shows a bar `NOTICE_HEIGHT` (40) high under the header with the message in `ink`, a `danger` inline-start rule `SELECTED_BAR_WIDTH` (3) wide, and a Dismiss button. The interface keeps running in English names or fallback fonts.
+- Notices: a failed language or font pack, or a pack from another build, shows a bar `NOTICE_HEIGHT` (40) high under the header with the message in `ink`, a `danger` inline-start rule `SELECTED_BAR_WIDTH` (3) wide, and a Dismiss button. The interface keeps running in English names or fallback fonts. Only a font pack the current locale needs raises the notice: one that fails after the locale has moved on shows nothing and is requested again when a locale needs it.
 
 ### About dialog
 

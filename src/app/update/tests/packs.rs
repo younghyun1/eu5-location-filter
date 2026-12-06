@@ -9,7 +9,8 @@ use crate::app::context::Platform;
 use crate::app::handoff::Handoff;
 use crate::app::i18n::{FontPack, Locale};
 use crate::app::message::{GridMessage, LoadMessage, Message, SelectionSource, SettingsMessage};
-use crate::app::state::{App, Notice, PackFailure};
+use crate::app::state::{App, FontPackState, Notice, PackFailure};
+use crate::app::update::packs::request_packs;
 use crate::app::update::update;
 use crate::app::view_model::{FacetId, FacetOptions, OptionList, build_detail};
 use crate::lang_pack::{GameLanguage, Labels, encode_pack};
@@ -213,6 +214,33 @@ fn a_stale_font_that_loads_keeps_the_notice_of_the_current_locales_failed_font()
     // The Arabic face loads on a later attempt, and the notice goes.
     font_result(&mut app, FontPack::NotoSansArabic, Ok(()));
     assert_eq!(app.overlay.notice, None);
+    Ok(())
+}
+
+#[test]
+fn a_stale_font_that_fails_raises_no_notice_and_is_requested_again_when_needed()
+-> Result<(), AppError> {
+    // The site moved from ja-JP to ar while the Japanese face was still downloading, and the
+    // Japanese file turned out to be empty, which would fail the same way every time.
+    let mut app = app(Platform::Browser)?;
+    app.locale = Locale::Ar;
+    let pack = FontPack::PlexSansJp;
+    let empty = || Err(AppError::InvalidData("empty".to_owned()));
+    app.packs.set_font(pack, FontPackState::Pending);
+    font_result(&mut app, pack, empty());
+    assert_eq!(app.overlay.notice, None, "no Arabic text needs that face");
+    assert_eq!(app.packs.font(pack), FontPackState::Idle);
+
+    // Back in ja-JP the face is needed again, so it is requested, and this failure counts.
+    app.locale = Locale::JaJp;
+    let _task = request_packs(&mut app);
+    assert_eq!(app.packs.font(pack), FontPackState::Pending);
+    font_result(&mut app, pack, empty());
+    assert_eq!(app.overlay.notice, Some(Notice::FontPack));
+    assert_eq!(
+        app.packs.font(pack),
+        FontPackState::Failed(PackFailure::Permanent)
+    );
     Ok(())
 }
 

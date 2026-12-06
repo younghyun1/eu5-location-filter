@@ -167,7 +167,8 @@ fn hiding_and_showing_the_detail_pane_hands_focus_between_its_two_buttons() -> R
 
 #[test]
 fn an_open_dialog_keeps_its_focus_when_a_notice_arrives() -> Result<(), AppError> {
-    let mut harness = Harness::new(WIDE)?;
+    // Korean text needs the Korean face, so its failure below raises the font notice.
+    let mut harness = Harness::with_locale(Locale::KoKr, WIDE)?;
     let mut kept = Kept::new()?;
     harness.send(Message::Overlay(OverlayMessage::Open(Surface::About)));
     let inside = || scope(ids::OPEN_SURFACE, focusable::count());

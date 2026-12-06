@@ -1,6 +1,6 @@
 //! Language and font pack requests and results. Every request is bounded by the fixed-size
-//! bookkeeping in `PackState`, and a permanent failure of either kind of pack is never
-//! fetched again in a session.
+//! bookkeeping in `PackState`, and a permanent failure of either kind of pack, recorded while
+//! the locale needs that pack, is never fetched again in a session.
 
 use std::sync::Arc;
 
@@ -128,10 +128,15 @@ pub(super) fn validated(
     Task::none()
 }
 
-/// Records a font pack result. A failure shows the font notice and is classified like a
-/// language pack failure, so only a network or I/O failure is requested again by a later
-/// locale message; an empty or rejected file would fail the same way every time, and in the
-/// browser every host message asks for the locale's packs.
+/// Records a font pack result. A failure of the face the current locale needs shows the font
+/// notice and is classified like a language pack failure, so only a network or I/O failure is
+/// requested again by a later locale message; an empty or rejected file would fail the same
+/// way every time, and in the browser every host message asks for the locale's packs.
+///
+/// A failure of a face the locale no longer needs, because it changed while the face was
+/// loading, shows no notice: nothing on screen lacks that face. It is not recorded either, as
+/// a language pack result for a language no longer wanted is dropped, so a later locale that
+/// needs the face requests it again and reports that attempt's outcome.
 pub(super) fn font_loaded(
     app: &mut App,
     pack: FontPack,
@@ -151,6 +156,9 @@ pub(super) fn font_loaded(
         }
         // A registered face stays registered whatever a second answer for the same pack says.
         Err(_late) if app.packs.font(pack) == FontPackState::Loaded => {}
+        Err(_stale) if app.locale.font_pack() != Some(pack) => {
+            app.packs.set_font(pack, FontPackState::Idle);
+        }
         Err(error) => {
             let kind = failure_kind(error.as_ref());
             app.packs.set_font(pack, FontPackState::Failed(kind));
