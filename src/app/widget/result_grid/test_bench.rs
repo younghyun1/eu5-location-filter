@@ -85,6 +85,14 @@ pub(super) fn mouse_event(
     messages
 }
 
+/// Delivers the redraw event that precedes every frame, with the pointer at `at`.
+pub(super) fn redraw_event(grid: &ResultGrid<'_, Published>, state: &mut GridState, at: Point) {
+    let mut messages: Vec<Published> = Vec::new();
+    let mut shell = Shell::new(&mut messages);
+    let metrics = Metrics::new(grid, BOUNDS, state);
+    pointer::redraw(state, &metrics, Cursor::Available(at), &mut shell);
+}
+
 /// Delivers one touch event the way the widget's `update` does, with the cursor at the touch as
 /// the window places it.
 pub(super) fn touch_event(

@@ -8,7 +8,7 @@ use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer::{self, Renderer as _};
 use iced::advanced::widget::{self, Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget};
-use iced::{Event, Length, Point, Rectangle, Size, mouse};
+use iced::{Event, Length, Point, Rectangle, Size, mouse, window};
 
 use super::grid::ResultGrid;
 use super::metrics::{Hit, Metrics};
@@ -106,6 +106,9 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for ResultGrid<'_, Me
             Event::Mouse(event) => pointer::handle(self, state, &metrics, event, cursor, shell),
             Event::Touch(event) => touch::handle(self, state, &metrics, event, cursor, shell),
             Event::Keyboard(event) => keys::handle(self, state, &metrics, event, cursor, shell),
+            Event::Window(window::Event::RedrawRequested(_)) => {
+                pointer::redraw(state, &metrics, cursor, shell);
+            }
             Event::Window(_) | Event::InputMethod(_) => {}
         }
     }

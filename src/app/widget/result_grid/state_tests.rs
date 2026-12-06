@@ -11,7 +11,7 @@ use super::keys;
 use super::metrics::Metrics;
 use super::state::{Gesture, GridState};
 use super::test_bench::{
-    BODY, BOUNDS, Bench, Published, lifted, mouse_event, moved, pressed, touch_event,
+    BODY, BOUNDS, Bench, Published, lifted, mouse_event, moved, pressed, redraw_event, touch_event,
     touch_event_under,
 };
 use crate::app::widget::focus::Focus;
@@ -178,4 +178,37 @@ fn a_replaced_result_set_returns_to_the_top_or_to_the_selected_row() {
     let kept = state.offset_y;
     sync(&bench.grid(Some(selected)).revision(2), &mut state);
     assert!((state.offset_y - kept).abs() < 1e-3);
+}
+
+#[test]
+fn a_replaced_result_set_moves_the_hover_to_the_row_now_under_the_pointer() {
+    let bench = Bench::new(1000);
+    let mut state = GridState {
+        offset_y: 20_000.0,
+        ..GridState::default()
+    };
+    let at = Point::new(300.0, 36.0 + 3.0 * 32.0 + 5.0);
+    let position = mouse::Event::CursorMoved { position: at };
+    let _ = mouse_event(&bench.grid(None), &mut state, position, at);
+    assert_eq!(
+        state.hovered_row,
+        Some(628),
+        "20,000 px down, three rows in"
+    );
+
+    // The result set is replaced and the grid returns to its top under a pointer that stayed.
+    let replaced = bench.grid(None).revision(1);
+    sync(&replaced, &mut state);
+    assert!(state.offset_y.abs() < 1e-3);
+    redraw_event(&replaced, &mut state, at);
+    assert_eq!(state.hovered_row, Some(3));
+
+    // Only a move made by layout is followed. Otherwise a redraw leaves the hover alone, so a
+    // touch, which moves the cursor without a cursor event, lights no row.
+    let outside = Point::new(900.0, 100.0);
+    let left = mouse::Event::CursorMoved { position: outside };
+    let _ = mouse_event(&replaced, &mut state, left, outside);
+    assert_eq!(state.hovered_row, None);
+    redraw_event(&replaced, &mut state, at);
+    assert_eq!(state.hovered_row, None);
 }

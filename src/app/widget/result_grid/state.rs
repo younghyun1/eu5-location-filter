@@ -150,6 +150,10 @@ pub(crate) struct GridState {
     pub(crate) hovered_edge: Option<ColumnId>,
     /// Scrollbar lane under the pointer, for the hovered thumb colour.
     pub(crate) hovered_lane: Option<Axis>,
+    /// Set when layout moved the vertical offset (a replaced result set, a selection scrolled
+    /// into view, fewer rows), which leaves the hovered row pointing at the row that used to be
+    /// under the pointer. Layout has no cursor, so the next redraw event recomputes the hover.
+    pub(crate) hover_stale: bool,
     /// Pointer gesture in progress.
     pub(crate) gesture: Gesture,
     /// Keyboard-active column; starts at the sorted column.
