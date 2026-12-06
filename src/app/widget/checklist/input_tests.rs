@@ -1,5 +1,5 @@
 //! Checklist event handling against the tree state: wheel and touch scrolling, the touch
-//! gesture, focus from presses, and toggles without a message.
+//! gesture, focus from presses, rows that were replaced, and toggles without a message.
 
 use iced::advanced::Shell;
 use iced::mouse::{self, Cursor, ScrollDelta};
@@ -141,6 +141,21 @@ fn a_lift_after_the_rows_were_replaced_publishes_nothing() {
     let narrowed = list(40);
     assert!(send(&narrowed, &mut state, lifted(1, ROW_3), None).is_empty());
     assert_eq!(state.gesture, Gesture::Idle);
+}
+
+#[test]
+fn replaced_rows_return_the_list_to_its_top() {
+    let mut state = ChecklistState::default();
+    let _ = send(&list(100), &mut state, wheel(-500.0), Some(ROW_3));
+    assert!((state.offset - 500.0).abs() < 1e-3);
+    let moved_pointer = Event::Mouse(mouse::Event::CursorMoved { position: ROW_3 });
+    let _ = send(&list(100), &mut state, moved_pointer.clone(), Some(ROW_3));
+    assert!(
+        (state.offset - 500.0).abs() < 1e-3,
+        "the same rows keep their position"
+    );
+    let _ = send(&list(60), &mut state, moved_pointer, Some(ROW_3));
+    assert!(state.offset.abs() < 1e-3, "{}", state.offset);
 }
 
 #[test]

@@ -104,18 +104,27 @@ impl<Message> ResultGrid<'_, Message> {
     }
 
     /// Reconciles tree state with this frame's data: clamps offsets to the content, drops a
-    /// hover past the last row, and scrolls a selection made outside the grid into view once.
+    /// hover past the last row, returns to the top or to the selected row once after the result
+    /// set was replaced, and scrolls a selection made outside the grid into view once.
     pub(super) fn sync(&self, state: &mut GridState, metrics: &Metrics) {
         state.offset_x = metrics.offset_x;
         state.offset_y = metrics.offset_y;
+        if self.revision != state.last_revision {
+            // The rows under the old offset belong to another result set, so keeping it would
+            // show an arbitrary slice of the new one. The horizontal offset is about columns
+            // and stays.
+            state.last_revision = self.revision;
+            state.selected_index = None;
+            state.offset_y = match self.selected_row(state) {
+                Some(row) => reveal(metrics, state.offset_y, row),
+                None => 0.0,
+            };
+        }
         if self.selected != state.last_selected {
             state.last_selected = self.selected;
             state.selected_index = None;
             if let Some(row) = self.selected_row(state) {
-                let body = metrics.frame.body.height;
-                let wanted =
-                    window::scroll_into_view(metrics.offset_y, row, metrics.row_height, body);
-                state.offset_y = metrics.clamp_y(wanted);
+                state.offset_y = reveal(metrics, state.offset_y, row);
             }
         }
         self.drop_stale_hover(state, metrics);
@@ -133,4 +142,15 @@ impl<Message> ResultGrid<'_, Message> {
             state.hovered_edge = None;
         }
     }
+}
+
+/// Vertical offset nearest to `offset` that shows `row` fully.
+fn reveal(metrics: &Metrics, offset: f32, row: usize) -> f32 {
+    let body = metrics.frame.body.height;
+    metrics.clamp_y(window::scroll_into_view(
+        offset,
+        row,
+        metrics.row_height,
+        body,
+    ))
 }

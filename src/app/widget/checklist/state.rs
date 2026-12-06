@@ -66,8 +66,8 @@ pub(crate) struct ChecklistState {
     pub(crate) gesture: Gesture,
     /// Whether the pointer is over the scrollbar lane, for the thumb hover colour.
     pub(crate) lane_hovered: bool,
-    /// Row count seen in the previous update, so a shrinking filtered list clamps the offset
-    /// and the active row.
+    /// Row count seen in the previous update, so a list whose rows were replaced returns to
+    /// its top and clamps the active row.
     pub(crate) last_row_count: usize,
 }
 

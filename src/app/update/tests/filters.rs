@@ -219,3 +219,41 @@ fn the_last_visible_column_cannot_be_hidden() -> Result<(), AppError> {
     assert_eq!(app.columns.visible_count(), 1);
     Ok(())
 }
+
+/// Revision of the current result set.
+fn revision(app: &crate::app::state::App) -> Option<u64> {
+    app.data.as_ref().map(|data| data.results_revision)
+}
+
+#[test]
+fn every_replaced_result_set_moves_the_revision() -> Result<(), AppError> {
+    let mut app = app(Platform::Desktop)?;
+    let mut seen = revision(&app);
+    let mut expect_moved = |app: &crate::app::state::App, what: &str| {
+        let now = revision(app);
+        assert_ne!(now, seen, "{what}");
+        seen = now;
+    };
+
+    send(&mut app, FilterMessage::Search("stock".to_owned()));
+    expect_moved(&app, "search");
+    send(&mut app, FilterMessage::FoodOnly(true));
+    expect_moved(&app, "filter");
+    let _task = update(&mut app, Message::Grid(GridMessage::Sort(ColumnId::Name)));
+    expect_moved(&app, "sort");
+    send(&mut app, FilterMessage::ClearAll);
+    expect_moved(&app, "clear all");
+
+    // What leaves the result set alone leaves the revision alone.
+    let before = revision(&app);
+    let _task = update(
+        &mut app,
+        Message::Grid(GridMessage::Select {
+            id: LAND,
+            source: SelectionSource::Pointer,
+        }),
+    );
+    send(&mut app, FilterMessage::Search(String::new()));
+    assert_eq!(revision(&app), before);
+    Ok(())
+}

@@ -40,6 +40,9 @@ pub(crate) struct DataState {
     pub(crate) engine: FilterEngine,
     /// Current filtered and sorted result IDs; the only copy, borrowed by the grid.
     pub(crate) results: Vec<LocationId>,
+    /// Changes whenever `results` is replaced (filter, search, sort, game language or dataset),
+    /// which tells the grid to leave its old scroll position.
+    pub(crate) results_revision: u64,
     /// Checklist option lists with labels folded for the active game language.
     pub(crate) options: FacetOptions,
     /// Location key lookup for view-state selection, built once per dataset.
@@ -190,10 +193,16 @@ impl App {
             Some(id) => build_detail(engine.labels(), self.locale, id),
             None => None,
         };
+        // Continues from the replaced dataset's counter, so the grid sees a new result set.
+        let results_revision = match self.data.as_ref() {
+            Some(previous) => previous.results_revision.wrapping_add(1),
+            None => 0,
+        };
         self.data = Some(DataState {
             dataset,
             engine,
             results,
+            results_revision,
             options,
             location_keys,
         });

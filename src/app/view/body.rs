@@ -70,6 +70,7 @@ pub(super) fn grid(app: &App, context: ViewContext) -> Element<'_, Message> {
         app.selection,
     )
     .id(ids::GRID)
+    .revision(data.results_revision)
     .direction(context.direction)
     .palette(context.palette)
     .row_height(row_height)

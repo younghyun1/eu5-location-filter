@@ -1,10 +1,12 @@
-//! Grid tests of focus from presses, touch scrolling and hover after keyboard scrolling.
+//! Grid tests of focus from presses, touch scrolling, hover after keyboard scrolling, and the
+//! scroll position after the result set was replaced.
 
 use iced::Point;
 use iced::advanced::Shell;
 use iced::keyboard::{self, Key, Location, Modifiers, key::Named};
 use iced::mouse::{self, Button, Cursor};
 
+use super::grid::ResultGrid;
 use super::keys;
 use super::metrics::Metrics;
 use super::state::GridState;
@@ -101,4 +103,47 @@ fn a_key_that_scrolls_moves_the_hover_to_the_row_under_the_pointer() {
         Focus::Keyboard,
         "the handled key shows the ring"
     );
+}
+
+/// Runs the reconciliation `layout` runs after every rebuild.
+fn sync(grid: &ResultGrid<'_, Published>, state: &mut GridState) {
+    let metrics = Metrics::new(grid, BOUNDS, state);
+    grid.sync(state, &metrics);
+}
+
+#[test]
+fn a_replaced_result_set_returns_to_the_top_or_to_the_selected_row() {
+    let bench = Bench::new(1000);
+    let mut state = GridState {
+        offset_x: 100.0,
+        offset_y: 20_000.0,
+        ..GridState::default()
+    };
+    sync(&bench.grid(None), &mut state);
+    assert!(
+        (state.offset_y - 20_000.0).abs() < 1e-3,
+        "the same result set keeps its position"
+    );
+
+    sync(&bench.grid(None).revision(1), &mut state);
+    assert!(state.offset_y.abs() < 1e-3, "no selection: back to the top");
+    assert!(
+        (state.offset_x - 100.0).abs() < 1e-3,
+        "the horizontal offset is about columns and stays"
+    );
+
+    state.offset_y = 20_000.0;
+    let selected = LocationId(500);
+    sync(&bench.grid(Some(selected)).revision(2), &mut state);
+    let top = 500.0 * 32.0;
+    let body_height = 600.0 - 36.0 - 10.0;
+    assert!(
+        top >= state.offset_y && top + 32.0 <= state.offset_y + body_height,
+        "the selected row is inside the viewport at offset {}",
+        state.offset_y
+    );
+
+    let kept = state.offset_y;
+    sync(&bench.grid(Some(selected)).revision(2), &mut state);
+    assert!((state.offset_y - kept).abs() < 1e-3);
 }

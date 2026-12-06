@@ -178,13 +178,16 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
     }
 }
 
-/// Clamps state against the current rows and bounds: a filtered list can shrink between
-/// frames, and the bounds can change with the layout.
+/// Reconciles state with the current rows and bounds. A changed row count means the rows were
+/// replaced (the option search changed), so the list returns to its top: the old offset would
+/// show an arbitrary slice of the new rows. The bounds can also change with the layout, which
+/// only clamps the offset.
 fn sync<Message>(state: &mut ChecklistState, geometry: &Geometry, shell: &mut Shell<'_, Message>) {
     let count = geometry.count;
     if count != state.last_row_count {
         state.last_row_count = count;
         state.hovered = None;
+        state.offset = 0.0;
         if let Gesture::TouchTap { finger, start, .. } = state.gesture {
             state.gesture = Gesture::TouchTap {
                 finger,

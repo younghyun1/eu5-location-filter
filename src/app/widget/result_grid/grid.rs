@@ -35,6 +35,8 @@ pub(crate) struct ResultGrid<'a, Message> {
     pub(super) sort: SortState,
     /// Selected location.
     pub(super) selected: Option<LocationId>,
+    /// Counter that changes whenever `ids` was replaced by another result set.
+    pub(super) revision: u64,
     /// Column origin, scrollbar side and keyboard mapping.
     pub(super) direction: Direction,
     /// Colours for this frame.
@@ -76,6 +78,7 @@ impl<'a, Message> ResultGrid<'a, Message> {
             columns,
             sort,
             selected,
+            revision: 0,
             direction: Direction::Ltr,
             palette: PALETTE_DARK,
             row_height: GRID_ROW_HEIGHT,
@@ -94,6 +97,14 @@ impl<'a, Message> ResultGrid<'a, Message> {
     #[must_use]
     pub(crate) fn id(mut self, id: impl Into<Id>) -> Self {
         self.id = Some(id.into());
+        self
+    }
+
+    /// Sets the result revision. When it differs from the one the grid saw last, the grid
+    /// scrolls to the selected row if it is still in the results and to the top otherwise.
+    #[must_use]
+    pub(crate) fn revision(mut self, revision: u64) -> Self {
+        self.revision = revision;
         self
     }
 

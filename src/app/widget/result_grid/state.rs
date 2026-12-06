@@ -163,6 +163,9 @@ pub(crate) struct GridState {
     /// Row index of `last_selected` when known. It is only a hint: it is checked against the
     /// borrowed IDs before use, so a changed result set costs one scan instead of a wrong row.
     pub(crate) selected_index: Option<usize>,
+    /// Result revision seen in the previous layout, so a replaced result set returns the view
+    /// to its top or to the selected row once.
+    pub(crate) last_revision: u64,
     /// Previous left click on a row, for double-click detection.
     pub(crate) last_click: Option<Click>,
     /// Reused cell text buffer; `draw` only has shared access to the tree, hence the cell. Use

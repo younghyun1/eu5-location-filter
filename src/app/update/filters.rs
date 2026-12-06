@@ -129,7 +129,9 @@ fn clear_all(app: &mut App) {
 }
 
 /// Re-runs `FilterEngine::apply` synchronously, keeps the selection only if it is still in the
-/// results, and rebuilds the detail when the selection changed.
+/// results, and rebuilds the detail when the selection changed. Every call replaces the result
+/// set, so it moves the revision the grid watches: the grid then returns to its top, or to the
+/// selected row when that row is still in the results.
 pub(super) fn refresh_results(app: &mut App) {
     let Some(data) = app.data.as_mut() else {
         return;
@@ -137,6 +139,7 @@ pub(super) fn refresh_results(app: &mut App) {
     data.results = data
         .engine
         .apply(&app.filters, app.sort.field, app.sort.ascending);
+    data.results_revision = data.results_revision.wrapping_add(1);
     let kept = FilterEngine::preserve_selection(app.selection, &data.results);
     if kept != app.selection {
         app.selection = kept;
