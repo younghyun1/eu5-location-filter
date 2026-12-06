@@ -37,12 +37,12 @@ web-benchmark = ["web"]
 
 [dependencies]
 bitcode = { version = "0.6.9", default-features = false, features = ["derive", "std"] }
-clap = { version = "4.6.6", default-features = false, features = ["derive", "error-context", "help", "std", "suggestions", "usage"], optional = true }
+clap = { version = "4.6.10", default-features = false, features = ["derive", "error-context", "help", "std", "suggestions", "usage"], optional = true }
 # Shared iced features: custom widgets, shaped text for every script, pixel-snapped quads, browser
 # colour blending (host colours must match the site), and the wgpu renderer.
 iced = { version = "=0.14.0", default-features = false, features = ["advanced", "advanced-shaping", "crisp", "web-colors", "wgpu"], optional = true }
 # Substring search over option labels in the interface; the data core does not use it.
-memchr = { version = "2.8.3", default-features = false, features = ["std"], optional = true }
+memchr = { version = "2.8.4", default-features = false, features = ["std"], optional = true }
 png = { version = "0.18.1", default-features = false, optional = true }
 # Layout-preserving font subsetting for the font-pack tool; WOFF2 output is not used.
 fontcull-klippa = { version = "0.1.2", optional = true }
@@ -51,26 +51,26 @@ fontcull-skrifa = { version = "0.39.2", optional = true }
 fontcull-write-fonts = { version = "0.44.3", optional = true }
 # Font parsing for the font-pack tool: cmap coverage checks and name lookups.
 ttf-parser = { version = "0.25.1", default-features = false, features = ["std"], optional = true }
-thiserror = "2.0.20"
+thiserror = "2.0.21"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 # Native iced needs an executor and, on Linux, a windowing backend; tiny-skia is the software
 # fallback when no GPU adapter is available.
 iced = { version = "=0.14.0", default-features = false, features = ["thread-pool", "tiny-skia", "wayland", "x11"], optional = true }
-zstd = { version = "0.13.3", default-features = false }
+zstd = { version = "0.14.5", default-features = false }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 # WebGPU first, WebGL 2 when the browser has no WebGPU adapter.
 iced = { version = "=0.14.0", default-features = false, features = ["webgl"], optional = true }
 # Promise and Uint8Array for the host-provided asset fetch.
-js-sys = "0.3.80"
-ruzstd = { version = "0.9.0", default-features = false, features = ["std"] }
-wasm-bindgen = "0.2.103"
+js-sys = "0.3.107"
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+wasm-bindgen = "0.2.130"
 # Awaits the host fetch promise.
-wasm-bindgen-futures = "0.4.53"
+wasm-bindgen-futures = "0.4.80"
 # Window for About links (window.open, which the frame sandbox allows as a popup) and console
 # for reporting a panic message before the module traps.
-web-sys = { version = "0.3.80", default-features = false, features = ["Window", "console"] }
+web-sys = { version = "0.3.107", default-features = false, features = ["Window", "console"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 iced_test = "=0.14.0"

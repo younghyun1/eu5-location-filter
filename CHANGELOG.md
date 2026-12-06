@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Upgrade every dependency to its newest release: clap 4.6.10, memchr 2.8.4, thiserror 2.0.21, zstd 0.14.5 with libzstd 1.6.0, ruzstd 0.9.1, js-sys and web-sys 0.3.107, wasm-bindgen 0.2.130, wasm-bindgen-futures 0.4.80, and the newest compatible version of every transitive crate. iced stays at 0.14.0, its newest release. The committed bundles decode unchanged, and the index and language packs regenerate byte for byte under libzstd 1.6.0. A site that builds the browser package with its own wasm-bindgen-cli must move it to 0.2.130.
 - Drop the package homepage, which repeated the repository URL and made Cargo warn on every run.
 - Write the index as a one-shot zstd frame, as the packs are, so a reader accepts no window above the 48 MiB index limit instead of the 128 MiB that a streamed level-22 frame declares, and round a window limit that is not a power of two up for the native decoder, so a one-shot frame within its envelope limit is never refused. The committed index is regenerated with the same content in 1,315,084 bytes.
 - Remove the temporary file that a killed write left beside a bundle, pack or font the next time the same file is written, once the process that made it has exited: Linux tells by the process ID, other systems by the file being more than a day old. Only regular files named after that target in its own directory are considered.
