@@ -14,7 +14,7 @@ use crate::AppError;
 use crate::app::context::Platform;
 use crate::app::handoff::Handoff;
 use crate::app::i18n::Locale;
-use crate::app::load::{prepare, validate_pack_bytes};
+use crate::app::load::{prepare, validate_fetched_pack};
 use crate::app::message::{FilterMessage, LoadMessage, Message, SettingsMessage};
 use crate::app::state::App;
 use crate::app::theme::PALETTE_DARK;
@@ -173,7 +173,7 @@ fn locale_changes(app: &mut App) {
 }
 
 /// Installing the Korean pack, then leaving it for a locale with English game text. The pack
-/// is decoded and validated outside the timed calls, as the desktop does on a worker thread.
+/// is decoded and validated outside the timed calls.
 fn pack_changes(app: &mut App) -> Result<(), AppError> {
     let language = GameLanguage::Korean;
     let Some(bytes) = crate::embedded::language_pack(language) else {
@@ -185,7 +185,7 @@ fn pack_changes(app: &mut App) -> Result<(), AppError> {
     let mut leaves = Vec::with_capacity(SLOW_SAMPLES);
     for _ in 0..SLOW_SAMPLES {
         let pack = match app.data() {
-            Some(data) => validate_pack_bytes(bytes, &data.dataset, language)?,
+            Some(data) => validate_fetched_pack(bytes, &data.engine, language)?,
             None => return Err(missing_data()),
         };
         // Set directly: a locale message would start a second pack load on a worker thread.

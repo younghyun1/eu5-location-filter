@@ -8,7 +8,7 @@ use crate::app::i18n::{Locale, Text};
 use crate::app::load::{LoadedData, prepare};
 use crate::app::state::{App, LaunchPaths, LoadProgress, Phase};
 use crate::app::theme::PALETTE_DARK;
-use crate::lang_pack::{GameLanguage, ValidatedLanguagePack, validate_pack};
+use crate::lang_pack::{GameLanguage, StoredLanguagePack, ValidatedLanguagePack, validate_pack};
 use crate::model::{
     Dataset, EU5_APP_ID, FORMAT_VERSION, Hierarchy, LocationId, LocationKind, LocationRecord,
     MapColor, RiverWidthMetadata, StoredDataset, SymbolId,
@@ -105,16 +105,19 @@ pub(super) fn dataset() -> Dataset {
     }
 }
 
-/// A validated Korean pack for `dataset` that names Stockholm and labels `plains`.
-pub(super) fn korean_pack() -> Result<ValidatedLanguagePack, AppError> {
-    let dataset = dataset();
-    let pack = crate::filter::test_fixture::pack_with(
-        &dataset,
+/// A Korean pack for `dataset` that names Stockholm and labels `plains`.
+pub(super) fn korean_stored() -> StoredLanguagePack {
+    crate::filter::test_fixture::pack_with(
+        &dataset(),
         GameLanguage::Korean,
         &[Some("스톡홀름")],
         &[(PLAINS, "평원")],
-    );
-    validate_pack(pack, &dataset, GameLanguage::Korean)
+    )
+}
+
+/// `korean_stored`, validated against `dataset`.
+pub(super) fn korean_pack() -> Result<ValidatedLanguagePack, AppError> {
+    validate_pack(korean_stored(), &dataset(), GameLanguage::Korean)
 }
 
 /// Prepared dataset and engine.

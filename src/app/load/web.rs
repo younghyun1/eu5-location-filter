@@ -88,7 +88,7 @@ fn decode_embedded() -> Result<Handoff<LoadedData>, Arc<AppError>> {
 fn pack_message(language: GameLanguage, result: Result<Vec<u8>, AppError>) -> Message {
     Message::Load(LoadMessage::LanguagePackFetched {
         language,
-        result: result.map(Arc::from).map_err(Arc::new),
+        result: result.map(Arc::new).map_err(Arc::new),
     })
 }
 

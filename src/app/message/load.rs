@@ -43,8 +43,9 @@ pub(crate) enum LoadMessage {
     LanguagePackFetched {
         /// Requested language.
         language: GameLanguage,
-        /// Pack bytes or the fetch failure.
-        result: Result<Arc<[u8]>, Arc<AppError>>,
+        /// Pack bytes or the fetch failure. The vector is the one the fetch filled, shared as
+        /// it is: converting it to a shared slice would copy the whole pack once more.
+        result: Result<Arc<Vec<u8>>, Arc<AppError>>,
     },
     /// Desktop: pack decoded and validated off the UI thread.
     #[cfg_attr(

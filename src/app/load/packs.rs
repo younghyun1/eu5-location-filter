@@ -1,6 +1,5 @@
-//! Language pack decoding and validation shared by both targets, the browser pack path, and
-//! font registration. Decoding runs off the UI thread on desktop and inside update in the
-//! browser.
+//! Language pack decoding and validation for both targets, the browser pack path, and font
+//! registration. Decoding runs off the UI thread on desktop and inside update in the browser.
 
 use std::borrow::Cow;
 
@@ -9,21 +8,37 @@ use iced::Task;
 use crate::AppError;
 use crate::app::i18n::FontPack;
 use crate::app::message::{LoadMessage, Message};
+use crate::filter::FilterEngine;
 use crate::lang_pack::{
-    GameLanguage, PACK_DIRECTORY, ValidatedLanguagePack, decode_pack, pack_file_name, validate_pack,
+    GameLanguage, PACK_DIRECTORY, ValidatedLanguagePack, decode_pack, pack_file_name,
 };
-use crate::model::Dataset;
 
-/// Decodes compressed pack bytes and validates them against the dataset for `expected`.
-/// Pairing failures are `AppError::PackMismatch`, structural ones `InvalidData`, as classified
-/// in the language pack contract.
+/// Desktop: decodes compressed pack bytes and validates them against the dataset for
+/// `expected`, on a worker thread that has the dataset but not the engine. Pairing failures
+/// are `AppError::PackMismatch`, structural ones `InvalidData`, as classified in the language
+/// pack contract.
+#[cfg(feature = "desktop")]
 pub(crate) fn validate_pack_bytes(
     bytes: &[u8],
-    dataset: &Dataset,
+    dataset: &crate::model::Dataset,
     expected: GameLanguage,
 ) -> Result<ValidatedLanguagePack, AppError> {
     let stored = decode_pack(bytes)?;
-    validate_pack(stored, dataset, expected)
+    crate::lang_pack::validate_pack(stored, dataset, expected)
+}
+
+/// Browser: decodes fetched pack bytes and validates them through `engine`, with the same
+/// checks and error classes as `validate_pack_bytes`. The engine pairs the pack by the
+/// dictionary digest it computed once when it was restored; this runs inside update on the
+/// page's only thread, where hashing the whole dictionary again for every pack would add to
+/// the pause.
+pub(crate) fn validate_fetched_pack(
+    bytes: &[u8],
+    engine: &FilterEngine,
+    expected: GameLanguage,
+) -> Result<ValidatedLanguagePack, AppError> {
+    let stored = decode_pack(bytes)?;
+    engine.validate_language_pack(stored, expected)
 }
 
 /// Path of the pack for `language` and `build_id` relative to the frame document, or `None`
@@ -64,9 +79,13 @@ pub(crate) fn register_font(pack: FontPack, bytes: impl Into<Cow<'static, [u8]>>
 
 #[cfg(test)]
 mod tests {
-    use super::{pack_fetch_path, validate_pack_bytes};
-    use crate::filter::test_fixture::fixture;
-    use crate::lang_pack::GameLanguage;
+    use std::sync::Arc;
+
+    use super::{pack_fetch_path, validate_fetched_pack, validate_pack_bytes};
+    use crate::AppError;
+    use crate::filter::FilterEngine;
+    use crate::filter::test_fixture::{fixture, fixture_pack};
+    use crate::lang_pack::{GameLanguage, encode_pack};
 
     #[test]
     fn fetch_path_is_relative_and_carries_the_build() {
@@ -82,5 +101,44 @@ mod tests {
         let dataset = fixture();
         assert!(validate_pack_bytes(&[], &dataset, GameLanguage::French).is_err());
         assert!(validate_pack_bytes(b"not a pack", &dataset, GameLanguage::French).is_err());
+        let engine = FilterEngine::new(Arc::new(fixture()));
+        assert!(validate_fetched_pack(&[], &engine, GameLanguage::French).is_err());
+        assert!(validate_fetched_pack(b"not a pack", &engine, GameLanguage::French).is_err());
+    }
+
+    #[test]
+    fn both_paths_accept_and_reject_the_same_packs() -> Result<(), AppError> {
+        let dataset = Arc::new(fixture());
+        let engine = FilterEngine::new(Arc::clone(&dataset));
+        let bytes = encode_pack(&fixture_pack(&dataset))?;
+        let korean = GameLanguage::Korean;
+        assert!(validate_pack_bytes(&bytes, &dataset, korean).is_ok());
+        assert!(validate_fetched_pack(&bytes, &engine, korean).is_ok());
+        // Asked for as another language, the pack is a mismatch on either path.
+        let french = GameLanguage::French;
+        assert!(matches!(
+            validate_pack_bytes(&bytes, &dataset, french),
+            Err(AppError::PackMismatch(_))
+        ));
+        assert!(matches!(
+            validate_fetched_pack(&bytes, &engine, french),
+            Err(AppError::PackMismatch(_))
+        ));
+        // So is a pack built for a dataset with another dictionary.
+        let mut other = fixture();
+        if let Some(text) = other.stored.dictionary.first_mut() {
+            text.push('x');
+        }
+        let other = Arc::new(other);
+        let other_engine = FilterEngine::new(Arc::clone(&other));
+        assert!(matches!(
+            validate_pack_bytes(&bytes, &other, korean),
+            Err(AppError::PackMismatch(_))
+        ));
+        assert!(matches!(
+            validate_fetched_pack(&bytes, &other_engine, korean),
+            Err(AppError::PackMismatch(_))
+        ));
+        Ok(())
     }
 }

@@ -20,7 +20,7 @@ pub(crate) use desktop::{font_pack, language_pack, start};
 pub(crate) use fonts::embedded_faces;
 #[cfg(feature = "desktop")]
 pub(crate) use fonts::embedded_pack;
-pub(crate) use packs::validate_pack_bytes;
+pub(crate) use packs::validate_fetched_pack;
 pub(crate) use prepare::{LoadedData, prepare};
 #[cfg(all(feature = "web", target_family = "wasm"))]
 pub(crate) use web::{font_pack, language_pack, start};

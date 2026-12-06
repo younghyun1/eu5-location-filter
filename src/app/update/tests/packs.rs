@@ -1,7 +1,7 @@
-//! Locale changes with language packs (what is relabelled, and when) and the notice a failed
-//! pack leaves.
+//! Locale changes with language packs (what is relabelled, and when), fetched pack bytes, and
+//! the notice a failed pack leaves.
 
-use super::fixture::{LAND, app, korean_pack};
+use super::fixture::{LAND, app, korean_pack, korean_stored};
 use std::sync::Arc;
 
 use crate::AppError;
@@ -12,7 +12,7 @@ use crate::app::message::{GridMessage, LoadMessage, Message, SelectionSource, Se
 use crate::app::state::{App, Notice, PackFailure};
 use crate::app::update::update;
 use crate::app::view_model::{FacetId, FacetOptions, OptionList, build_detail};
-use crate::lang_pack::{GameLanguage, Labels};
+use crate::lang_pack::{GameLanguage, Labels, encode_pack};
 
 /// Sends one message and drops its task.
 fn send(app: &mut App, message: Message) {
@@ -176,5 +176,54 @@ fn a_loaded_pack_leaves_a_notice_about_something_else() -> Result<(), AppError> 
         }),
     );
     assert_eq!(app.overlay.notice, Some(Notice::LanguagePackMismatch));
+    Ok(())
+}
+
+/// Fetched bytes for the Korean pack arriving in an application that waits for it.
+fn korean_bytes_arrive(app: &mut App, bytes: Vec<u8>) {
+    app.locale = Locale::KoKr;
+    app.packs.pending_language = Some(GameLanguage::Korean);
+    send(
+        app,
+        Message::Load(LoadMessage::LanguagePackFetched {
+            language: GameLanguage::Korean,
+            result: Ok(Arc::new(bytes)),
+        }),
+    );
+}
+
+#[test]
+fn fetched_pack_bytes_are_validated_and_installed() -> Result<(), AppError> {
+    let mut app = app(Platform::Browser)?;
+    korean_bytes_arrive(&mut app, encode_pack(&korean_stored())?);
+    assert_eq!(active(&app), Some(GameLanguage::Korean));
+    assert_eq!(app.packs.pending_language, None);
+    assert_eq!(app.overlay.notice, None);
+    Ok(())
+}
+
+#[test]
+fn fetched_bytes_keep_their_failure_classes() -> Result<(), AppError> {
+    // Bytes that are no pack would fail again, so they are a permanent failure.
+    let mut broken = app(Platform::Browser)?;
+    korean_bytes_arrive(&mut broken, b"not a pack".to_vec());
+    assert_eq!(active(&broken), Some(GameLanguage::English));
+    assert_eq!(broken.overlay.notice, Some(Notice::LanguagePack));
+    assert_eq!(
+        broken.packs.language_failure(GameLanguage::Korean),
+        Some(PackFailure::Permanent)
+    );
+
+    // A pack of another data build is a mismatch, which has its own notice.
+    let mut stale = app(Platform::Browser)?;
+    let mut other = korean_stored();
+    other.build_id = other.build_id.wrapping_add(1);
+    korean_bytes_arrive(&mut stale, encode_pack(&other)?);
+    assert_eq!(active(&stale), Some(GameLanguage::English));
+    assert_eq!(stale.overlay.notice, Some(Notice::LanguagePackMismatch));
+    assert_eq!(
+        stale.packs.language_failure(GameLanguage::Korean),
+        Some(PackFailure::Mismatch)
+    );
     Ok(())
 }

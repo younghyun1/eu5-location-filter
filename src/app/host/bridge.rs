@@ -16,6 +16,10 @@ use crate::AppError;
 /// `lang_pack::MAX_PACK_COMPRESSED_SIZE`.
 pub(crate) const PACK_MAX_BYTES: u32 = 16 * 1024 * 1024;
 
+// A fetch limit above the decoder's would let a pack through that the decoder then refuses,
+// and one below it would refuse packs the format allows, so the build fails if they drift.
+const _: () = assert!(PACK_MAX_BYTES as u64 == crate::lang_pack::MAX_PACK_COMPRESSED_SIZE);
+
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(catch, js_name = cyhdevEu5ReportState)]

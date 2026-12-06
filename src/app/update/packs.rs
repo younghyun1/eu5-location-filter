@@ -82,7 +82,7 @@ fn request_language(app: &mut App) -> (Task<Message>, GameText) {
 pub(super) fn fetched(
     app: &mut App,
     language: GameLanguage,
-    result: Result<Arc<[u8]>, Arc<AppError>>,
+    result: Result<Arc<Vec<u8>>, Arc<AppError>>,
 ) -> Task<Message> {
     if !accepts_result(app, language) {
         return Task::none();
@@ -90,7 +90,7 @@ pub(super) fn fetched(
     match result {
         Ok(bytes) => {
             let validated = match app.data() {
-                Some(data) => load::validate_pack_bytes(bytes.as_ref(), &data.dataset, language),
+                Some(data) => load::validate_fetched_pack(&bytes, &data.engine, language),
                 None => return Task::none(),
             };
             match validated {
