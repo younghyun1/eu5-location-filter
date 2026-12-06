@@ -1,9 +1,7 @@
 //! Unit tests of the detail pane builders.
 
-use iced::Color;
-
 use super::rows::{breadcrumb_levels, field_padding};
-use super::{swatch_color, view};
+use super::view;
 use crate::app::i18n::Text;
 use crate::app::layout::DETAIL_FIELD_MIN_HEIGHT;
 use crate::app::panes::overlays::kit::test_support::contexts;
@@ -47,20 +45,6 @@ fn sample() -> LocationDetail {
             },
         ],
     }
-}
-
-#[test]
-fn swatch_colour_unpacks_the_channels() {
-    assert_eq!(
-        swatch_color(MapColor(0xFF_00_80)),
-        Color::from_rgb8(255, 0, 128)
-    );
-    assert_eq!(swatch_color(MapColor(0)), Color::from_rgb8(0, 0, 0));
-    // Bits above the 24 packed ones are ignored.
-    assert_eq!(
-        swatch_color(MapColor(0xAB_01_02_03)),
-        Color::from_rgb8(1, 2, 3)
-    );
 }
 
 #[test]

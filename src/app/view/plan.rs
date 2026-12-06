@@ -8,17 +8,9 @@ use crate::app::layout::{
     BUTTON_HEIGHT, BUTTON_WIDTH, DIALOG_MARGIN, Drawer, GRID_TOOLBAR_HEIGHT, HEADER_BUTTON_WIDTH,
     HEADER_GAP, HEADER_HEIGHT, HEADER_PADDING_INLINE, LayoutMode, MENU_MAX_HEIGHT, MENU_OFFSET,
     MENU_WIDTH, NARROW_HEADER_HEIGHT, NARROW_HEADER_ROW_HEIGHT, NARROW_TOOLBAR_HEIGHT, PaneLayout,
-    PaneSlot, SPLITTER_HIT_WIDTH,
+    PaneSlot, SPLITTER_HIT_WIDTH, TOOLBAR_GAP, TOOLBAR_PADDING_INLINE,
 };
 use crate::app::state::{Notice, Surface};
-
-/// Inline padding of the results toolbar in the wide layout. The toolbar pane places the
-/// Columns button this far from its inline end, so the column menu uses the same value to line
-/// up with the button's inline end edge.
-pub(super) const TOOLBAR_PADDING_INLINE: f32 = 12.0;
-
-/// Gap between the Columns and Show details buttons in the wide results toolbar.
-pub(super) const TOOLBAR_GAP: f32 = 8.0;
 
 /// A non-modal popover menu; the About dialog is modal and planned separately.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -107,7 +99,8 @@ pub(super) struct MenuAnchor {
 /// metrics: header buttons sit at the header's inline end in the order Language, Appearance,
 /// About; the Columns button sits at the toolbar's inline end, before Show details while the
 /// detail pane is not docked, and the toolbar ends where the docked detail pane's splitter
-/// begins. In the narrow layout menus keep `DIALOG_MARGIN` from the inline end.
+/// begins; the toolbar pane lays its buttons out with the same `TOOLBAR_PADDING_INLINE` and
+/// `TOOLBAR_GAP`. In the narrow layout menus keep `DIALOG_MARGIN` from the inline end.
 #[must_use]
 pub(super) fn menu_anchor(
     menu: Menu,

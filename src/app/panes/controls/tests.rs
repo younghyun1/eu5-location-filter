@@ -108,6 +108,7 @@ fn every_control_builds_in_every_context() {
             Message::Filter(FilterMessage::FoodOnly(on))
         });
         let _: Element<'_, Message> = menu_frame(ctx, "Menu", "Close", caption(ctx, "Content"));
+        let _: Element<'_, Message> = legend(ctx);
     }
 }
 

@@ -8,8 +8,9 @@ use super::selectors::{bounds_of, has_id};
 use crate::AppError;
 use crate::app::i18n::Locale;
 use crate::app::ids;
-use crate::app::layout::{RAIL_MAX_WIDTH, RAIL_MIN_WIDTH};
-use crate::app::message::{Message, PaneMessage};
+use crate::app::layout::{MENU_PADDING, RAIL_MAX_WIDTH, RAIL_MIN_WIDTH};
+use crate::app::message::{Message, OverlayMessage, PaneMessage};
+use crate::app::state::Surface;
 
 /// Whether `messages` hold exactly the pane message `wanted`.
 fn published(messages: &[Message], wanted: fn(&PaneMessage) -> bool) -> bool {
@@ -188,5 +189,30 @@ fn a_right_to_left_locale_mirrors_the_panes_and_the_header() -> Result<(), AppEr
         about < search,
         "the About button ends the header: {about} {search}"
     );
+    Ok(())
+}
+
+#[test]
+fn the_column_menu_ends_where_the_columns_button_ends() -> Result<(), AppError> {
+    for locale in [Locale::EnUs, Locale::Ar] {
+        for detail_hidden in [false, true] {
+            let mut harness = Harness::with_locale(locale, WIDE)?;
+            harness.send(Message::Pane(PaneMessage::SetDetailHidden(detail_hidden)));
+            harness.send(Message::Overlay(OverlayMessage::Open(Surface::ColumnMenu)));
+            let mut ui = harness.ui();
+            let button = bounds_of(&mut ui, ids::COLUMNS_BUTTON).map_err(ui_error)?;
+            // The list fills the menu inside its padding.
+            let list = bounds_of(&mut ui, ids::COLUMN_MENU_LIST).map_err(ui_error)?;
+            let (menu_end, button_end) = if harness.app.direction.is_rtl() {
+                (list.x - MENU_PADDING, button.x)
+            } else {
+                (list.x + list.width + MENU_PADDING, button.x + button.width)
+            };
+            assert!(
+                (menu_end - button_end).abs() < 0.01,
+                "{locale:?}, detail hidden {detail_hidden}: menu {menu_end}, button {button_end}"
+            );
+        }
+    }
     Ok(())
 }

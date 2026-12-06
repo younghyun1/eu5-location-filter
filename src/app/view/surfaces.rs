@@ -6,6 +6,11 @@
 //! About card are wrapped in `opaque` so presses on them never reach the layers beneath, the
 //! scrims close their surface on a press outside the card or drawer, and the veils block the
 //! whole window.
+//!
+//! iced matches the stack's layers to their kept state by position, so every surface has a
+//! fixed slot that holds an empty element while the surface is closed. Opening or closing one
+//! surface (a notice arriving while the About dialog is open, say) then never moves another,
+//! and each keeps its scroll offsets and keyboard focus.
 
 use iced::alignment::Vertical;
 use iced::widget::{Stack, container, mouse_area, opaque, space};
@@ -15,77 +20,45 @@ use super::body::rail_model;
 use super::plan::{self, Menu, MenuAnchor};
 use crate::app::context::ViewContext;
 use crate::app::i18n::Text;
-use crate::app::layout::{Direction, Drawer};
+use crate::app::layout::{Direction, Drawer, PaneLayout};
 use crate::app::message::{Message, OverlayMessage};
 use crate::app::panes::{about, column_menu, detail, filter_rail, overlays, settings};
 use crate::app::state::{App, LoadProgress, Phase};
 use crate::app::theme::{self, Veil};
+
+/// Number of layers below the veil: the body, two for a popover menu, the notice, two for a
+/// drawer and two for the About dialog.
+const FIXED_LAYERS: usize = 8;
 
 /// Stacks the open menu or dialog, notice, drawer, loading card and error card over `body`.
 #[must_use]
 pub(super) fn with_surfaces<'a>(
     app: &'a App,
     context: ViewContext,
+    panes: &PaneLayout,
     body: Element<'a, Message>,
 ) -> Element<'a, Message> {
-    let panes = crate::app::layout::resolve(app.viewport.width, &app.panes, app.layout_mode);
     let surfaces = plan::plan(
         app.overlay.surface,
         app.overlay.notice,
-        &panes,
+        panes,
         app.layout_mode,
     );
-    let mut layers: Vec<Element<'a, Message>> = Vec::with_capacity(9);
+    let mut layers: Vec<Element<'a, Message>> = Vec::with_capacity(FIXED_LAYERS + 1);
+    // The body is the first layer whatever is open, so the grid keeps its scroll offsets and
+    // focus.
     layers.push(body);
-    if let Some(menu) = surfaces.menu {
-        layers.push(outside_press());
-        let anchor = plan::menu_anchor(menu, app.layout_mode, &panes, app.viewport);
-        layers.push(popover(context, anchor, menu_content(app, context, menu)));
-    }
-    if let Some(notice) = surfaces.notice {
-        layers.push(
-            container(opaque(overlays::notice_bar(context, notice)))
-                .padding(Padding::ZERO.top(plan::header_height(app.layout_mode)))
-                .width(Length::Fill)
-                .into(),
-        );
-    }
-    if let Some((drawer, width)) = surfaces.drawer {
-        // Sampled at the time of the latest frame message so view stays a pure function of
-        // the state; frames keep arriving while the animation runs.
-        let progress = app
-            .overlay
-            .drawer_motion
-            .interpolate(0.0_f32, 1.0_f32, app.appearance.now);
-        layers.push(overlays::scrim(
-            context,
-            progress,
-            Message::Overlay(OverlayMessage::CloseDrawer),
-        ));
-        layers.push(overlays::drawer(
-            context,
-            drawer,
-            width,
-            progress,
-            opaque(drawer_content(app, context, drawer)),
-        ));
-    }
-    if surfaces.about {
-        let build_id = app.data.as_ref().map(|data| data.dataset.stored.build_id);
-        layers.push(overlays::scrim(
-            context,
-            1.0,
-            Message::Overlay(OverlayMessage::Close),
-        ));
-        layers.push(overlays::modal(
-            context,
-            opaque(about::view(
-                context,
-                build_id,
-                app.overlay.licenses_expanded,
-            )),
-        ));
-    }
+    layers.extend(menu_layers(app, context, panes, surfaces.menu));
+    layers.push(match surfaces.notice {
+        Some(notice) => container(opaque(overlays::notice_bar(context, notice)))
+            .padding(Padding::ZERO.top(plan::header_height(app.layout_mode)))
+            .width(Length::Fill)
+            .into(),
+        None => space().into(),
+    });
+    layers.extend(drawer_layers(app, context, surfaces.drawer));
+    layers.extend(about_layers(app, context, surfaces.about));
+    // The veil is the last layer, so nothing depends on whether it is there.
     match &app.phase {
         Phase::AwaitingPaint => layers.push(veil(
             context,
@@ -104,13 +77,80 @@ pub(super) fn with_surfaces<'a>(
         )),
         Phase::Ready => {}
     }
-    // The body stays the first child of a stack even with no surface open, so opening or
-    // closing a surface never changes the body's position in the widget tree and the grid
-    // keeps its scroll offsets and focus.
     Stack::with_children(layers)
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+}
+
+/// The two slots of a popover menu: the layer that closes it on an outside press, then the
+/// menu itself.
+fn menu_layers<'a>(
+    app: &'a App,
+    context: ViewContext,
+    panes: &PaneLayout,
+    menu: Option<Menu>,
+) -> [Element<'a, Message>; 2] {
+    match menu {
+        Some(menu) => {
+            let anchor = plan::menu_anchor(menu, app.layout_mode, panes, app.viewport);
+            [
+                outside_press(),
+                popover(context, anchor, menu_content(app, context, menu)),
+            ]
+        }
+        None => [space().into(), space().into()],
+    }
+}
+
+/// The two slots of a narrow-layout drawer: its scrim, then the drawer.
+fn drawer_layers<'a>(
+    app: &'a App,
+    context: ViewContext,
+    drawer: Option<(Drawer, f32)>,
+) -> [Element<'a, Message>; 2] {
+    let Some((drawer, width)) = drawer else {
+        return [space().into(), space().into()];
+    };
+    // Sampled at the time of the latest frame message so view stays a pure function of the
+    // state; frames keep arriving while the animation runs.
+    let progress = app
+        .overlay
+        .drawer_motion
+        .interpolate(0.0_f32, 1.0_f32, app.appearance.now);
+    [
+        overlays::scrim(
+            context,
+            progress,
+            Message::Overlay(OverlayMessage::CloseDrawer),
+        ),
+        overlays::drawer(
+            context,
+            drawer,
+            width,
+            progress,
+            opaque(drawer_content(app, context, drawer)),
+        ),
+    ]
+}
+
+/// The two slots of the About dialog: its scrim, then the dialog.
+fn about_layers<'a>(app: &'a App, context: ViewContext, open: bool) -> [Element<'a, Message>; 2] {
+    if !open {
+        return [space().into(), space().into()];
+    }
+    let build_id = app.data.as_ref().map(|data| data.dataset.stored.build_id);
+    [
+        overlays::scrim(context, 1.0, Message::Overlay(OverlayMessage::Close)),
+        overlays::modal(
+            context,
+            opaque(about::view(
+                context,
+                build_id,
+                app.overlay.licenses_expanded,
+            )),
+        ),
+    ]
 }
 
 /// Progress shown before the first progress report arrives.

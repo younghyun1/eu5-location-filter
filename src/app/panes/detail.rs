@@ -5,7 +5,7 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::font::Weight;
 use iced::widget::text::{Alignment, Wrapping};
 use iced::widget::{Column, container, rule, scrollable, space};
-use iced::{Color, Element, Length, Padding, Theme};
+use iced::{Element, Length, Padding, Theme};
 
 use crate::app::context::ViewContext;
 use crate::app::i18n::Text;
@@ -22,20 +22,12 @@ use crate::app::theme::{
     self, ButtonKind, Icon, TEXT_BODY, TEXT_CAPTION, TEXT_HEADING, TEXT_META, TEXT_TITLE,
 };
 use crate::app::view_model::LocationDetail;
-use crate::model::MapColor;
 
 mod rows;
 #[cfg(test)]
 mod tests;
 
 use rows::{breadcrumb, group_view};
-
-/// Colour of a map colour value packed as `0xRRGGBB`.
-#[must_use]
-fn swatch_color(color: MapColor) -> Color {
-    let [_, red, green, blue] = color.0.to_be_bytes();
-    Color::from_rgb8(red, green, blue)
-}
 
 /// The pane filling the width its parent gives it; a Close button replaces the hide button
 /// when `in_drawer`.
@@ -147,7 +139,7 @@ fn empty_state<'a>(ctx: ViewContext) -> Element<'a, Message> {
 /// Colour block, name, key, breadcrumb and groups of one location.
 fn content<'a>(ctx: ViewContext, detail: &'a LocationDetail) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let color = swatch_color(detail.color);
+    let color = theme::map_color(detail.color);
     let block = container(space())
         .width(Length::Fill)
         .height(Length::Fixed(DETAIL_SWATCH_HEIGHT))

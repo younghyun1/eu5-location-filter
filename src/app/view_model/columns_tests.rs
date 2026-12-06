@@ -7,7 +7,7 @@ use crate::app::widget::ChecklistModel;
 use crate::filter::SortField;
 
 #[test]
-fn default_total_width_matches_the_ported_value() {
+fn default_columns_fill_the_documented_total_width() {
     let columns = Columns::default();
     assert_eq!(columns.total_width(), 1_346.0);
     assert_eq!(columns.total_width() - GRID_INLINE_INSET, 1_336.0);

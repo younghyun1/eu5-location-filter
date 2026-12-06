@@ -1,6 +1,6 @@
 # Interface layout
 
-The interface is written with iced 0.14 and follows the cyhdev site's design language: warm paper and ink neutrals, one accent family, IBM Plex Sans for reading text and IBM Plex Mono for technical text, hairline borders, and shadows only on floating surfaces. It is a free design rather than an imitation of a desktop toolkit. Values below are logical pixels; the named constants live in `src/app/layout.rs` and `src/app/theme.rs`, and this document gives each value next to its name so the two stay comparable.
+The interface is written with iced 0.14 and follows the cyhdev site's design language: warm paper and ink neutrals, one accent family, IBM Plex Sans for reading text and IBM Plex Mono for technical text, hairline borders, and shadows only on floating surfaces. It is a free design rather than an imitation of a desktop toolkit. Values below are logical pixels; the named constants live in `src/app/layout/constants.rs` and `src/app/theme/constants.rs`, and this document gives each value next to its name so the two stay comparable.
 
 ## Principles
 
@@ -42,7 +42,7 @@ Each splitter occupies `SPLITTER_HIT_WIDTH` (8) of layout width between its neig
 
 ### Results
 
-The results region fills the remaining width and never goes below `GRID_MIN_WIDTH` (420). Its toolbar is `GRID_TOOLBAR_HEIGHT` (40) high, ground `surface_2`, bottom border `line`. It shows the legend (a `LEGEND_MARK_SIZE` (8) square in `food` with `grid.legend.food`, a square of the same size in `precious` with `grid.legend.precious`, both Mono Medium `TEXT_CAPTION` (11)), then at the inline end the Columns button and, while the detail pane is hidden, the Show details button, both `BUTTON_WIDTH` (104) wide. The legend hides when the toolbar is too narrow for it and the buttons.
+The results region fills the remaining width and never goes below `GRID_MIN_WIDTH` (420). Its toolbar is `GRID_TOOLBAR_HEIGHT` (40) high, ground `surface_2`, bottom border `line`, inline padding `TOOLBAR_PADDING_INLINE` (16). It shows the legend (a plain `LEGEND_MARK_SIZE` (8) square in `food` with `grid.legend.food`, a square of the same size in `precious` with `grid.legend.precious`, both Mono Medium `TEXT_CAPTION` (11)), then at the inline end the Columns button and, while the detail pane is hidden, the Show details button, both `BUTTON_WIDTH` (104) wide, with `TOOLBAR_GAP` (8) between the legend and the buttons and between the buttons. The legend hides when the toolbar is too narrow for it and the buttons.
 
 The grid is one widget that owns its header row, body and scrollbars.
 
@@ -54,7 +54,7 @@ The grid is one widget that owns its header row, body and scrollbars.
 
 ### Column menu
 
-The Columns button opens a popover `MENU_WIDTH` (260) wide and at most `MENU_MAX_HEIGHT` (480) high, `MENU_OFFSET` (4) below the toolbar and aligned to the button's inline end, ground `surface`, border `line_strong`, shadow. It has the title `column_menu.title`, a close button, and a checklist of all 26 columns in default order without a search field. Unchecking the last visible column is refused and `column_menu.keep_one` appears as the hint. The same button closes the menu; a press outside or Escape also closes it.
+The Columns button opens a popover `MENU_WIDTH` (260) wide and at most `MENU_MAX_HEIGHT` (480) high, `MENU_OFFSET` (4) below the toolbar and aligned to the button's inline end (the anchor uses the toolbar's own `TOOLBAR_PADDING_INLINE` and `TOOLBAR_GAP`, so the two edges meet), ground `surface`, border `line_strong`, shadow. It has the title `column_menu.title`, a close button, and a checklist of all 26 columns in default order without a search field. Unchecking the last visible column is refused and `column_menu.keep_one` appears as the hint. The same button closes the menu; a press outside or Escape also closes it.
 
 ### Detail pane
 
@@ -110,7 +110,7 @@ Single-line text uses relative line height `LINE_HEIGHT` (1.3); wrapping text us
 
 ## Colour tokens
 
-The palette is the 12 site tokens plus the mode. Derived colours are computed with a per-channel sRGB mix; the ratios are constants in `theme.rs`.
+The palette is the 12 site tokens plus the mode. Derived colours are computed with a per-channel sRGB mix; the ratios are constants in `src/app/theme/constants.rs`.
 
 | Token | Surfaces and states |
 | --- | --- |
@@ -191,7 +191,7 @@ Below `NARROW_BREAKPOINT` (768) the layout is narrow; the threshold matches the 
 
 ## Keyboard
 
-Tab and Shift+Tab move through every control in visual order; an open menu, dialog or drawer keeps focus inside itself until it closes. Buttons, toggles, splitters and menu items activate with Enter or Space. Text fields keep their normal editing keys.
+Tab and Shift+Tab move through every control in visual order; an open menu, dialog or drawer keeps focus inside itself until it closes. Buttons, toggles, splitters and menu items activate with Enter or Space. Text fields keep their normal editing keys. A control that appears or disappears (a count badge, a clear button, Show details, the notice bar) never moves keyboard focus from the control that has it to a neighbour.
 
 Focus order in the wide layout:
 

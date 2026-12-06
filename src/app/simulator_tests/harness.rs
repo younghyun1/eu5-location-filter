@@ -7,8 +7,12 @@
 //! through `update`, and builds a new simulator to assert on the result. Focus and scroll state
 //! live in the interface tree and are lost by that rebuild.
 
+use iced::advanced::widget::operation::{self, Operation, Outcome};
 use iced::time::Duration;
 use iced::{Settings, Size};
+use iced_test::core::renderer::Headless;
+use iced_test::futures::futures::executor::block_on;
+use iced_test::runtime::user_interface::{Cache, UserInterface};
 use iced_test::{Error as SimulatorError, Simulator};
 
 use super::fixture;
@@ -118,5 +122,56 @@ impl Harness {
     /// The header's result count text for `count`, built by the same function the header uses.
     pub(super) fn count_text(&self, count: usize) -> String {
         counted(self.app.view_context(), Text::HeaderResultCount, count)
+    }
+}
+
+/// One interface tree carried across view rebuilds, the way the running application keeps it,
+/// so focus and scroll state survive a rebuild. A `Simulator` builds its tree once and a new
+/// one starts empty, which hides anything that depends on what a rebuild keeps.
+pub(super) struct Kept {
+    /// Renderer the layouts are computed with.
+    renderer: iced::Renderer,
+    /// Widget tree of the last build.
+    cache: Cache,
+}
+
+impl Kept {
+    /// An empty tree and a headless renderer.
+    pub(super) fn new() -> Result<Self, AppError> {
+        let renderer = block_on(<iced::Renderer as Headless>::new(
+            crate::app::theme::SANS,
+            Settings::default().default_text_size,
+            None,
+        ));
+        match renderer {
+            Some(renderer) => Ok(Self {
+                renderer,
+                cache: Cache::default(),
+            }),
+            None => Err(AppError::Ui("no headless renderer is available".to_owned())),
+        }
+    }
+
+    /// Builds the current view of `app` over the kept tree, runs `operation` and everything it
+    /// chains on it, and returns the operation's result.
+    pub(super) fn operate<T>(
+        &mut self,
+        app: &App,
+        operation: impl Operation<T> + 'static,
+    ) -> Option<T> {
+        let cache = std::mem::take(&mut self.cache);
+        let mut interface =
+            UserInterface::build(view(app), app.viewport, cache, &mut self.renderer);
+        let mut current: Box<dyn Operation<T>> = Box::new(operation);
+        let result = loop {
+            interface.operate(&self.renderer, &mut operation::black_box(current.as_mut()));
+            match current.finish() {
+                Outcome::Chain(next) => current = next,
+                Outcome::Some(value) => break Some(value),
+                Outcome::None => break None,
+            }
+        };
+        self.cache = interface.into_cache();
+        result
     }
 }

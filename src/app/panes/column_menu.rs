@@ -2,20 +2,19 @@
 //! `column_menu.keep_one` while only one column is visible.
 
 use iced::font::Weight;
-use iced::widget::{Column, container, space};
-use iced::{Element, Length, Theme};
+use iced::widget::Column;
+use iced::{Element, Length};
 
 use crate::app::context::ViewContext;
 use crate::app::i18n::Text;
 use crate::app::ids;
 use crate::app::layout::{
-    CHECKLIST_ROW_HEIGHT, CHECKLIST_ROW_HEIGHT_TOUCH, LEGEND_MARK_SIZE, MENU_MAX_HEIGHT,
-    MENU_PADDING, SWATCH_GAP, TOUCH_TARGET, inline_row,
+    CHECKLIST_ROW_HEIGHT, CHECKLIST_ROW_HEIGHT_TOUCH, MENU_MAX_HEIGHT, MENU_PADDING, TOUCH_TARGET,
 };
 use crate::app::message::{ColumnMessage, Message};
-use crate::app::panes::controls::menu_frame;
-use crate::app::panes::overlays::kit::{mono, open_surface, prose};
-use crate::app::theme::{self, TEXT_CAPTION, TEXT_SMALL, sans_for};
+use crate::app::panes::controls::{legend, menu_frame};
+use crate::app::panes::overlays::kit::{open_surface, prose};
+use crate::app::theme::{TEXT_SMALL, sans_for};
 use crate::app::view_model::{ColumnId, ColumnRows, Columns};
 use crate::app::widget::Checklist;
 
@@ -82,6 +81,7 @@ pub(crate) fn view<'a>(ctx: ViewContext, columns: &'a Columns) -> Element<'a, Me
             palette.ink_muted,
         ));
     }
+    // The narrow toolbar has no room for the legend, so it ends the menu.
     if narrow {
         body = body.push(legend(ctx));
     }
@@ -91,36 +91,6 @@ pub(crate) fn view<'a>(ctx: ViewContext, columns: &'a Columns) -> Element<'a, Me
         ctx.t(Text::ColumnMenuClose),
         body.into(),
     ))
-}
-
-/// Food and precious legend. The narrow toolbar has no room for it, so it ends the menu.
-fn legend<'a>(ctx: ViewContext) -> Element<'a, Message> {
-    let palette = ctx.palette;
-    let entry = |color, label: &'static str| -> Element<'a, Message> {
-        let mark = container(space())
-            .width(LEGEND_MARK_SIZE)
-            .height(LEGEND_MARK_SIZE)
-            .style(move |_: &Theme| theme::swatch(palette, color));
-        inline_row(
-            ctx.direction,
-            vec![
-                mark.into(),
-                mono(ctx, label, TEXT_CAPTION, true, palette.ink_muted).into(),
-            ],
-        )
-        .spacing(SWATCH_GAP)
-        .align_y(iced::alignment::Vertical::Center)
-        .into()
-    };
-    inline_row(
-        ctx.direction,
-        vec![
-            entry(palette.food(), ctx.t(Text::GridLegendFood)),
-            entry(palette.precious(), ctx.t(Text::GridLegendPrecious)),
-        ],
-    )
-    .spacing(MENU_PADDING * 2.0)
-    .into()
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Keep keyboard focus on the control that has it when a neighbouring badge, clear button, Show details button or notice appears or disappears; pressing Clear all no longer hands focus to the collapse button. Align the column menu with the Columns button, and draw the legend the same way in the toolbar and in the narrow column menu.
 - Return the result grid to its first row, or to the selected row when it is still in the results, after a filter, search, sort or game-language change, and an option list to its top when its search changes.
 - Give every pointer gesture one owner in the grid, the checklists and the splitters, so a second finger or another mouse button cannot end or redirect a drag; start a checklist touch scroll from the press position; focus the grid or a checklist on a tap; and draw focus indicators only for keyboard focus.
 - Measure the optimized browser package at 9.4 MB raw and 5.5 MB gzip, against 14.3 MB and 8.3 MB for the previous interface on the same data.

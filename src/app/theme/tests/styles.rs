@@ -6,6 +6,7 @@ use iced::{Background, Color};
 use super::common::close;
 use crate::app::layout::FOCUS_RING_WIDTH;
 use crate::app::theme::{self, ButtonKind, PALETTE_DARK, PALETTE_LIGHT, Palette, ThumbState, Veil};
+use crate::model::MapColor;
 
 const KINDS: [ButtonKind; 3] = [
     ButtonKind::Primary,
@@ -206,17 +207,13 @@ fn scrollbar_thumbs_follow_pointer_state() {
 }
 
 #[test]
-fn rule_progress_and_text_styles_use_their_tokens() {
+fn rule_and_progress_styles_use_their_tokens() {
     let palette = PALETTE_LIGHT;
     assert_eq!(theme::rule(palette, false).color, palette.line);
     assert_eq!(theme::rule(palette, true).color, palette.line_strong);
     let bar = theme::progress_bar(palette);
     assert_eq!(bar.background, Background::Color(palette.line));
     assert_eq!(bar.bar, Background::Color(palette.accent));
-    assert_eq!(
-        theme::text_color(palette.danger).color,
-        Some(palette.danger)
-    );
 }
 
 #[test]
@@ -231,7 +228,6 @@ fn only_floating_surfaces_cast_shadows() {
     }
     for style in [
         theme::surface(palette),
-        theme::header(palette),
         theme::toolbar(palette),
         theme::badge(palette),
         theme::notice(palette),
@@ -269,6 +265,16 @@ fn surfaces_use_the_documented_grounds() {
     assert_eq!(ground(swatch), Some(palette.ok));
     assert_eq!(swatch.border.color, palette.line_strong);
     assert_eq!(theme::card(palette).border.color, palette.line_strong);
+}
+
+#[test]
+fn map_colours_unpack_their_channels() {
+    let unpacked = theme::map_color(MapColor(0xFF_00_80));
+    assert_eq!(unpacked, Color::from_rgb8(0xFF, 0x00, 0x80));
+    assert_eq!(theme::map_color(MapColor(0)), Color::from_rgb8(0, 0, 0));
+    // A byte above the three channels is not part of the colour.
+    let high_byte = theme::map_color(MapColor(0xAB_01_02_03));
+    assert_eq!(high_byte, Color::from_rgb8(1, 2, 3));
 }
 
 #[test]

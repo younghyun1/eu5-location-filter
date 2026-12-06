@@ -103,6 +103,11 @@ fn strip<'a>(ctx: ViewContext, active: usize) -> Element<'a, Message> {
 
 /// Pinned header: title, active-filter badge, Clear all, and the collapse button, or the Close
 /// button in a drawer.
+///
+/// The badge comes and goes with the filters, so it shares one slot with the title. The row
+/// itself always has four children, which keeps Clear all and the button after it in place
+/// among their siblings in both directions: pressing Clear all removes the badge, and keyboard
+/// focus must stay on Clear all instead of moving to its neighbour.
 fn header<'a>(ctx: ViewContext, active: usize, in_drawer: bool) -> Element<'a, Message> {
     let palette = ctx.palette;
     let title = text(ctx.t(Text::RailTitle))
@@ -138,13 +143,15 @@ fn header<'a>(ctx: ViewContext, active: usize, in_drawer: bool) -> Element<'a, M
         .id(ids::RAIL_COLLAPSE)
         .into()
     };
-    let mut items: Vec<Element<'a, Message>> = vec![title.into()];
+    let mut lead: Vec<Element<'a, Message>> = vec![title.into()];
     if active > 0 {
-        items.push(active_badge(ctx, active));
+        lead.push(active_badge(ctx, active));
     }
-    items.push(space::horizontal().into());
-    items.push(clear.into());
-    items.push(end);
+    let lead = inline_row(ctx.direction, lead)
+        .spacing(RANGE_GAP)
+        .align_y(Vertical::Center);
+    let items: Vec<Element<'a, Message>> =
+        vec![lead.into(), space::horizontal().into(), clear.into(), end];
     let row = inline_row(ctx.direction, items)
         .spacing(RANGE_GAP)
         .align_y(Vertical::Center)

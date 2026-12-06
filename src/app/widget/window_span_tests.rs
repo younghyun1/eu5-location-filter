@@ -3,7 +3,6 @@
 
 use super::window::{column_at, edge_at, lines_to_pixels, mirror};
 use super::window_tests::assert_close;
-use crate::app::layout::{Direction, mirror_x};
 
 const WIDTHS: [f32; 3] = [100.0, 50.0, 200.0];
 
@@ -50,20 +49,6 @@ fn mirror_reflects_spans_for_right_to_left() {
     assert_close(mirror(true, 10.0, 200.0, 0.0, 200.0), 10.0);
     let left = mirror(true, 10.0, 200.0, 30.0, 50.0);
     assert_close(mirror(true, 10.0, 200.0, left - 10.0, 50.0), 40.0);
-}
-
-#[test]
-fn mirror_matches_layout_mirror_x() {
-    for (x, width) in [(0.0, 10.0), (30.0, 50.0), (199.0, 1.0), (-20.0, 40.0)] {
-        assert_close(
-            mirror(false, 10.0, 200.0, x, width),
-            mirror_x(Direction::Ltr, 10.0, 200.0, x, width),
-        );
-        assert_close(
-            mirror(true, 10.0, 200.0, x, width),
-            mirror_x(Direction::Rtl, 10.0, 200.0, x, width),
-        );
-    }
 }
 
 #[test]

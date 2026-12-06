@@ -3,7 +3,7 @@
 use iced::alignment::Vertical;
 use iced::font::Weight;
 use iced::widget::text::Wrapping;
-use iced::widget::{Column, container, text};
+use iced::widget::{Column, container, space, text};
 use iced::{Element, Length};
 
 use crate::app::context::ViewContext;
@@ -45,8 +45,13 @@ pub(super) fn view<'a>(
     group.into()
 }
 
-/// Header row: the fold button with chevron and title, the selection badge, and Clear. The
-/// badge stays while the group is folded; Clear appears only with a selection.
+/// Header row: the fold button with chevron and title, then one slot for the selection badge
+/// and Clear. The badge stays while the group is folded; both appear only with a selection.
+///
+/// The slot is always there, empty without a selection, so the fold button keeps its place
+/// among its siblings in both directions and with it its keyboard focus when a selection
+/// appears or is cleared. The gap before the badge is padding on the slot's content, so an
+/// empty slot takes no room from the fold button.
 fn header<'a>(ctx: ViewContext, ui: &'a FacetUi, count: usize) -> Element<'a, Message> {
     let facet = ui.facet;
     let palette = ctx.palette;
@@ -89,25 +94,28 @@ fn header<'a>(ctx: ViewContext, ui: &'a FacetUi, count: usize) -> Element<'a, Me
         })),
     )
     .id(ids::facet_fold(facet));
-    let mut items: Vec<Element<'a, Message>> = vec![fold.into()];
-    if count > 0 {
-        items.push(with_tooltip_owned(
+    let trailing: Element<'a, Message> = if count > 0 {
+        let selected = with_tooltip_owned(
             ctx,
             badge(ctx, count),
             counted(ctx, Text::ChecklistSelectedCount, count),
-        ));
-        items.push(
-            icon_button(
-                ctx,
-                Icon::Close,
-                ctx.t(Text::ChecklistClear),
-                Some(Message::Filter(FilterMessage::ClearFacet(facet))),
-            )
-            .into(),
         );
-    }
-    inline_row(ctx.direction, items)
-        .spacing(RANGE_GAP)
+        let clear = icon_button(
+            ctx,
+            Icon::Close,
+            ctx.t(Text::ChecklistClear),
+            Some(Message::Filter(FilterMessage::ClearFacet(facet))),
+        );
+        let pair = inline_row(ctx.direction, vec![selected, clear.into()])
+            .spacing(RANGE_GAP)
+            .align_y(Vertical::Center);
+        container(pair)
+            .padding(ctx.direction.pad_start(RANGE_GAP))
+            .into()
+    } else {
+        space().into()
+    };
+    inline_row(ctx.direction, vec![fold.into(), trailing])
         .align_y(Vertical::Center)
         .width(Length::Fill)
         .into()

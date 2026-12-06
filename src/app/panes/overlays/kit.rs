@@ -5,13 +5,14 @@
 use iced::font::Weight;
 use iced::widget::text::{IntoFragment, Wrapping};
 use iced::widget::{Row, Text, container, text};
-use iced::{Color, Element, Font, Length, Theme};
+use iced::{Color, Element, Length, Theme};
 
 use crate::app::context::ViewContext;
 use crate::app::ids;
 use crate::app::layout::{DIALOG_MARGIN, DIALOG_PADDING, Direction};
 use crate::app::message::Message;
-use crate::app::theme::{self, LINE_HEIGHT, LINE_HEIGHT_PROSE, MONO, MONO_MEDIUM, sans_for};
+use crate::app::panes::controls::mono_font;
+use crate::app::theme::{self, LINE_HEIGHT, LINE_HEIGHT_PROSE, sans_for};
 
 /// Single-line localized text in the locale's sans face, aligned to the inline start. The
 /// script pack family is named explicitly because cosmic-text has no locale-aware fallback in
@@ -46,18 +47,6 @@ pub(crate) fn prose<'a>(
         .wrapping(Wrapping::WordOrGlyph)
 }
 
-/// Face for technical text such as captions, identifiers and licence texts. Plex Mono has no
-/// glyphs outside Latin, so locales with a script pack use that pack's face instead.
-#[must_use]
-pub(crate) fn mono_face(ctx: ViewContext, medium: bool) -> Font {
-    match (ctx.locale.font_pack().is_some(), medium) {
-        (true, true) => sans_for(ctx.locale, Weight::Medium),
-        (true, false) => sans_for(ctx.locale, Weight::Normal),
-        (false, true) => MONO_MEDIUM,
-        (false, false) => MONO,
-    }
-}
-
 /// Technical text in the mono face, aligned to the inline start.
 #[must_use]
 pub(crate) fn mono<'a>(
@@ -69,7 +58,7 @@ pub(crate) fn mono<'a>(
 ) -> Text<'a> {
     text(content)
         .size(size)
-        .font(mono_face(ctx, medium))
+        .font(mono_font(ctx, medium))
         .line_height(LINE_HEIGHT)
         .color(color)
         .align_x(ctx.direction.text_start())

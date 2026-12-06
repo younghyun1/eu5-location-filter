@@ -25,10 +25,8 @@ pub(crate) use motion::{chrome_curve, palette_duration};
 pub(crate) use palette::{Mode, PALETTE_DARK, Palette};
 #[cfg(test)]
 pub(crate) use palette::{PALETTE_LIGHT, mix};
-#[cfg(test)]
-pub(crate) use styles::text_color;
 pub(crate) use styles::{ButtonKind, button, checkbox, progress_bar, rule, scrollable, text_input};
 pub(crate) use surfaces::{
-    Veil, badge, card, detail_block, header, menu, notice, scrim, surface, swatch, toolbar,
+    Veil, badge, card, detail_block, map_color, menu, notice, scrim, surface, swatch, toolbar,
     tooltip, veil,
 };

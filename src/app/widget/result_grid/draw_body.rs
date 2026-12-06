@@ -4,7 +4,7 @@
 
 use iced::advanced::renderer::Renderer as _;
 use iced::font::Weight;
-use iced::{Border, Color, Rectangle};
+use iced::{Border, Rectangle};
 
 use super::grid::ResultGrid;
 use super::metrics::Metrics;
@@ -12,10 +12,10 @@ use super::state::GridState;
 use crate::app::layout::{
     BORDER_WIDTH, GRID_CELL_PADDING_INLINE, RADIUS, SELECTED_BAR_WIDTH, SWATCH_GAP, SWATCH_SIZE,
 };
-use crate::app::theme::{MONO, TEXT_BODY, TEXT_META, sans_for};
+use crate::app::theme::{MONO, TEXT_BODY, TEXT_META, map_color, sans_for};
 use crate::app::view_model::{CellFont, ColumnId, tone_color, write_cell};
 use crate::app::widget::paint::{self, Side, Style};
-use crate::model::{LocationRecord, MapColor};
+use crate::model::LocationRecord;
 
 /// Widget ground, header ground, zebra, hover and selection grounds, and the selected-row bar.
 pub(super) fn grounds<Message>(
@@ -161,7 +161,7 @@ fn draw_cell<Message>(
             width: BORDER_WIDTH,
             radius: RADIUS.into(),
         };
-        paint::fill_bordered(renderer, swatch, swatch_color(record.color), border);
+        paint::fill_bordered(renderer, swatch, map_color(record.color), border);
         let used = SWATCH_SIZE + SWATCH_GAP;
         if rtl {
             right -= used;
@@ -190,15 +190,4 @@ fn draw_cell<Message>(
     };
     let side = Side::of(column.align(), rtl);
     paint::fill_line(renderer, buffer.as_str(), side, area, style, clip);
-}
-
-/// Opaque swatch colour of a packed `0xRRGGBB` map colour; the masks keep each channel in
-/// `u8` range, so the casts are lossless.
-fn swatch_color(color: MapColor) -> Color {
-    let value = color.0;
-    Color::from_rgb8(
-        ((value >> 16) & 0xFF) as u8,
-        ((value >> 8) & 0xFF) as u8,
-        (value & 0xFF) as u8,
-    )
 }

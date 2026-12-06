@@ -3,6 +3,7 @@
 use iced::Element;
 
 use crate::app::i18n::{Text, t};
+use crate::app::layout;
 use crate::app::message::Message;
 use crate::app::state::App;
 
@@ -12,8 +13,10 @@ use crate::app::state::App;
 #[must_use]
 pub(crate) fn view(app: &App) -> Element<'_, Message> {
     let context = app.view_context();
-    let body = super::body::body(app, context);
-    super::surfaces::with_surfaces(app, context, body)
+    // Resolved once: the body and the surfaces over it must agree on where the panes are.
+    let panes = layout::resolve(app.viewport.width, &app.panes, app.layout_mode);
+    let body = super::body::body(app, context, &panes);
+    super::surfaces::with_surfaces(app, context, &panes, body)
 }
 
 /// Window title, `app.title` in the interface locale.

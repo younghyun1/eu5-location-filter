@@ -5,6 +5,7 @@ use iced::{Background, Border, Color};
 
 use super::palette::Palette;
 use crate::app::layout::{BORDER_WIDTH, RADIUS, RADIUS_PILL};
+use crate::model::MapColor;
 
 /// Which veil covers the window.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -18,12 +19,6 @@ pub(crate) enum Veil {
 /// Pane ground: rail, detail, header.
 #[must_use]
 pub(crate) fn surface(palette: Palette) -> Style {
-    filled(palette.surface, palette.ink)
-}
-
-/// Header bar ground.
-#[must_use]
-pub(crate) fn header(palette: Palette) -> Style {
     filled(palette.surface, palette.ink)
 }
 
@@ -99,6 +94,13 @@ pub(crate) fn detail_block(palette: Palette) -> Style {
         border: bordered(palette.line, RADIUS),
         ..filled(palette.surface_2(), palette.ink_muted)
     }
+}
+
+/// Opaque colour of a map colour packed as `0xRRGGBB`; any higher byte is ignored.
+#[must_use]
+pub(crate) fn map_color(color: MapColor) -> Color {
+    let [_, red, green, blue] = color.0.to_be_bytes();
+    Color::from_rgb8(red, green, blue)
 }
 
 /// Colour swatch with a `line_strong` border.

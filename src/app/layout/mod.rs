@@ -9,8 +9,6 @@ mod resolve_tests;
 mod tests;
 
 pub(crate) use constants::*;
-#[cfg(test)]
-pub(crate) use direction::mirror_x;
 pub(crate) use direction::{Direction, anchored_text, inline_row};
 #[cfg(test)]
 pub(crate) use panes::drawer_width;

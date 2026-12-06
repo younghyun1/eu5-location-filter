@@ -20,7 +20,7 @@ pub(super) fn framed<'a>(
     let bar = container(content)
         .width(Length::Fill)
         .height(height - BORDER_WIDTH)
-        .style(move |_theme| theme::header(palette));
+        .style(move |_theme| theme::surface(palette));
     let line = rule::horizontal(BORDER_WIDTH).style(move |_theme| theme::rule(palette, false));
     Column::new()
         .push(bar)

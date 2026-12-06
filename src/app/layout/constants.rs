@@ -117,6 +117,11 @@ pub(crate) const PANE_KEY_STEP: f32 = 16.0;
 pub(crate) const GRID_TOOLBAR_HEIGHT: f32 = 40.0;
 /// Grid toolbar height in the narrow layout.
 pub(crate) const NARROW_TOOLBAR_HEIGHT: f32 = 52.0;
+/// Wide grid toolbar padding at both inline edges. The column menu is anchored with the same
+/// value, so its inline end meets the inline end of the Columns button.
+pub(crate) const TOOLBAR_PADDING_INLINE: f32 = 16.0;
+/// Gap between the toolbar legend and its buttons, and between the buttons.
+pub(crate) const TOOLBAR_GAP: f32 = 8.0;
 /// Colour square before each legend label.
 pub(crate) const LEGEND_MARK_SIZE: f32 = 8.0;
 /// Grid column header row height.
@@ -125,7 +130,7 @@ pub(crate) const GRID_HEADER_HEIGHT: f32 = 36.0;
 pub(crate) const GRID_ROW_HEIGHT: f32 = 32.0;
 /// Grid body row height in the narrow layout.
 pub(crate) const GRID_ROW_HEIGHT_TOUCH: f32 = 40.0;
-/// Space before the first column; holds the selected-row bar and keeps the ported width test at 1346.
+/// Space before the first column; holds the selected-row bar.
 pub(crate) const GRID_INLINE_INSET: f32 = 10.0;
 /// Inline padding inside every cell.
 pub(crate) const GRID_CELL_PADDING_INLINE: f32 = 8.0;

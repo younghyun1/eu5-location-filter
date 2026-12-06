@@ -9,6 +9,7 @@
 
 mod facets;
 mod fixture;
+mod focus_state;
 mod harness;
 mod keys;
 mod narrow;

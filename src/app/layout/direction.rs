@@ -4,7 +4,7 @@
 use iced::advanced::text::Alignment as TextAlignment;
 use iced::alignment::Horizontal;
 use iced::widget::{Row, Text, container};
-use iced::{Element, Length};
+use iced::{Element, Length, Padding};
 
 /// Inline direction of the interface locale.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -53,6 +53,16 @@ impl Direction {
         }
     }
 
+    /// Padding of `gap` on the inline-start side only. iced padding is physical, so the inline
+    /// start is the left side only left to right.
+    #[must_use]
+    pub(crate) fn pad_start(self, gap: f32) -> Padding {
+        match self {
+            Self::Ltr => Padding::ZERO.left(gap),
+            Self::Rtl => Padding::ZERO.right(gap),
+        }
+    }
+
     /// Converts a screen x delta into an inline delta (positive toward the inline end).
     #[must_use]
     pub(crate) const fn to_inline(self, screen_dx: f32) -> f32 {
@@ -84,6 +94,12 @@ pub(crate) fn anchored_text<'a, Message: 'a>(
 }
 
 /// Row whose children are given in inline order; reversed on screen for right-to-left.
+///
+/// iced matches a row's children to their kept state by position, so the number of children
+/// must not change between frames while a sibling holds state such as focus or a scroll
+/// offset. A child that comes and goes belongs in a nested row or in a slot that is always
+/// present (an empty `space()` when absent), even when it is the last child: reversal turns a
+/// trailing optional child into a leading one, which shifts every sibling after it.
 #[must_use]
 pub(crate) fn inline_row<'a, Message: 'a>(
     direction: Direction,
@@ -93,21 +109,4 @@ pub(crate) fn inline_row<'a, Message: 'a>(
         children.reverse();
     }
     Row::with_children(children)
-}
-
-/// Screen x of a span `[x, x + width)` given in inline coordinates from the inline start of
-/// `bounds_x..bounds_x + bounds_width`.
-#[cfg(test)]
-#[must_use]
-pub(crate) fn mirror_x(
-    direction: Direction,
-    bounds_x: f32,
-    bounds_width: f32,
-    x: f32,
-    width: f32,
-) -> f32 {
-    match direction {
-        Direction::Ltr => bounds_x + x,
-        Direction::Rtl => bounds_x + bounds_width - x - width,
-    }
 }

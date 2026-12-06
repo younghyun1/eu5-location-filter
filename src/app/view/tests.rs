@@ -3,13 +3,14 @@
 
 use iced::Size;
 
-use super::plan::{self, Menu, SurfacePlan, TOOLBAR_GAP, TOOLBAR_PADDING_INLINE};
+use super::plan::{self, Menu, SurfacePlan};
 use super::surfaces::end_padding;
 use crate::app::layout::{
     BUTTON_HEIGHT, BUTTON_WIDTH, DIALOG_MARGIN, Direction, Drawer, GRID_TOOLBAR_HEIGHT,
     HEADER_BRAND_MIN_WIDTH, HEADER_BUTTON_WIDTH, HEADER_GAP, HEADER_HEIGHT, HEADER_PADDING_INLINE,
     LayoutMode, MENU_MAX_HEIGHT, MENU_OFFSET, MENU_WIDTH, NARROW_HEADER_HEIGHT,
-    NARROW_TOOLBAR_HEIGHT, PaneLayout, PaneSlot, SPLITTER_HIT_WIDTH,
+    NARROW_TOOLBAR_HEIGHT, PaneLayout, PaneSlot, SPLITTER_HIT_WIDTH, TOOLBAR_GAP,
+    TOOLBAR_PADDING_INLINE,
 };
 use crate::app::state::{Notice, Surface};
 

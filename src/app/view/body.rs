@@ -11,7 +11,7 @@ use crate::app::context::ViewContext;
 use crate::app::i18n::Text;
 use crate::app::ids;
 use crate::app::layout::{
-    self, GRID_ROW_HEIGHT, GRID_ROW_HEIGHT_TOUCH, LayoutMode, PaneEdge, PaneLayout, PaneSlot,
+    GRID_ROW_HEIGHT, GRID_ROW_HEIGHT_TOUCH, LayoutMode, PaneEdge, PaneLayout, PaneSlot,
     RAIL_COLLAPSED_WIDTH, inline_row,
 };
 use crate::app::message::{GridMessage, Message, PaneMessage};
@@ -22,10 +22,13 @@ use crate::app::state::{App, Surface};
 use crate::app::view_model::{RowContext, active_filter_count};
 use crate::app::widget::{ResultGrid, Splitter};
 
-/// Header above the body for the current layout mode.
+/// Header above the body for the current layout mode and the resolved pane layout.
 #[must_use]
-pub(super) fn body(app: &App, context: ViewContext) -> Element<'_, Message> {
-    let panes = layout::resolve(app.viewport.width, &app.panes, app.layout_mode);
+pub(super) fn body<'a>(
+    app: &'a App,
+    context: ViewContext,
+    panes: &PaneLayout,
+) -> Element<'a, Message> {
     let header_row = header::view(
         context,
         &app.filters.search,
@@ -35,7 +38,7 @@ pub(super) fn body(app: &App, context: ViewContext) -> Element<'_, Message> {
     );
     let column_menu_open = app.overlay.surface == Some(Surface::ColumnMenu);
     let content = match context.mode {
-        LayoutMode::Wide => wide_row(app, context, &panes, column_menu_open),
+        LayoutMode::Wide => wide_row(app, context, panes, column_menu_open),
         LayoutMode::Narrow => results(app, context, false, column_menu_open),
     };
     Column::new()

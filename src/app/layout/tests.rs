@@ -4,10 +4,9 @@ use super::panes::HEADER_MIN_WIDTH;
 use super::{
     DESKTOP_MIN_WIDTH, DETAIL_MAX_WIDTH, DETAIL_MIN_WIDTH, DRAWER_DETAIL_WIDTH, DRAWER_EDGE_GAP,
     DRAWER_RAIL_WIDTH, Direction, Drawer, LayoutMode, NARROW_BREAKPOINT, PANE_KEY_STEP, PaneEdge,
-    RAIL_MAX_WIDTH, RAIL_MIN_WIDTH, clamp_detail, clamp_rail, drawer_width, key_step, mirror_x,
+    RAIL_MAX_WIDTH, RAIL_MIN_WIDTH, clamp_detail, clamp_rail, drawer_width, key_step,
     mode_for_width, splitter_width,
 };
-use crate::app::widget::window::mirror;
 use iced::alignment::Horizontal;
 
 const BOTH: [Direction; 2] = [Direction::Ltr, Direction::Rtl];
@@ -24,18 +23,16 @@ fn direction_helpers_mirror_alignment_and_deltas() {
     assert_eq!(Direction::Ltr.to_inline(5.0), 5.0);
     assert_eq!(Direction::Rtl.to_inline(5.0), -5.0);
     assert_ne!(Direction::Ltr.text_start(), Direction::Rtl.text_start());
-}
-
-#[test]
-fn mirror_x_matches_the_window_mirroring_in_both_directions() {
-    for direction in BOTH {
-        for (x, width) in [(0.0, 10.0), (25.0, 40.0), (90.0, 10.0)] {
-            let expected = mirror(direction.is_rtl(), 100.0, 100.0, x, width);
-            assert_eq!(mirror_x(direction, 100.0, 100.0, x, width), expected);
-        }
-    }
-    assert_eq!(mirror_x(Direction::Ltr, 100.0, 100.0, 0.0, 10.0), 100.0);
-    assert_eq!(mirror_x(Direction::Rtl, 100.0, 100.0, 0.0, 10.0), 190.0);
+    let ltr = Direction::Ltr.pad_start(8.0);
+    assert_eq!(
+        (ltr.left, ltr.right, ltr.top, ltr.bottom),
+        (8.0, 0.0, 0.0, 0.0)
+    );
+    let rtl = Direction::Rtl.pad_start(8.0);
+    assert_eq!(
+        (rtl.left, rtl.right, rtl.top, rtl.bottom),
+        (0.0, 8.0, 0.0, 0.0)
+    );
 }
 
 #[test]
