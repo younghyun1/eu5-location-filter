@@ -7,8 +7,8 @@
 use std::collections::HashSet;
 
 use super::{
-    GameLanguage, MAX_PACK_STRING_BYTES, PACK_FORMAT_VERSION, PackStringId, StoredLanguagePack,
-    ValidatedLanguagePack, dictionary_digest, resolve_text,
+    DigestedDataset, GameLanguage, MAX_PACK_STRING_BYTES, PACK_FORMAT_VERSION, PackStringId,
+    StoredLanguagePack, ValidatedLanguagePack, dictionary_digest, resolve_text,
 };
 use crate::AppError;
 use crate::model::{Dataset, EU5_APP_ID, MAX_DICTIONARY_BYTES, MAX_SYMBOLS};
@@ -28,18 +28,24 @@ pub fn validate_pack(
     expected: GameLanguage,
 ) -> Result<ValidatedLanguagePack, AppError> {
     let digest = dictionary_digest(&dataset.stored.dictionary);
-    validate_paired(stored, dataset, expected, digest)
+    validate_with_digest(stored, dataset, expected, digest)
 }
 
-/// [`validate_pack`] for a caller that already holds `dictionary_digest` of the dataset's
-/// dictionary, so the dictionary is not hashed again for every pack. The engine keeps that
-/// value from when it was restored.
-///
-/// `digest` must be `dictionary_digest(&dataset.stored.dictionary)`. The digest is the only
-/// check of the dictionary's content, so with any other value the pairing check compares the
-/// pack against the dictionary that value names: a pack built for that dictionary, with the
-/// same build ID and counts, passes and is validated against a dataset it was not built for.
+/// [`validate_pack`] against a dataset whose dictionary digest is already computed, so the
+/// dictionary is not hashed again for every pack. The engine keeps one from when it was built
+/// or restored, and the desktop pack worker takes a clone of it.
 pub(crate) fn validate_paired(
+    stored: StoredLanguagePack,
+    paired: &DigestedDataset,
+    expected: GameLanguage,
+) -> Result<ValidatedLanguagePack, AppError> {
+    validate_with_digest(stored, paired.dataset(), expected, paired.digest())
+}
+
+/// The checks of both entry points. `digest` is the digest of `dataset`'s own dictionary: both
+/// callers derive it from that dataset, because the digest is the only check of the
+/// dictionary's content and any other value would pair the pack with other text.
+fn validate_with_digest(
     stored: StoredLanguagePack,
     dataset: &Dataset,
     expected: GameLanguage,

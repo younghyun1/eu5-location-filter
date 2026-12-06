@@ -58,7 +58,7 @@ fn compares_indexed_queries_to_scan() -> Result<(), AppError> {
             },
         ),
     ];
-    if let Some(record) = engine.dataset.stored.locations.first() {
+    if let Some(record) = engine.dataset().stored.locations.first() {
         cases.push((
             "province",
             FilterSet {
@@ -138,7 +138,7 @@ fn elapsed(operation: &impl Fn() -> Vec<LocationId>) -> Duration {
 fn compares_sparse_sort_strategy() -> Result<(), AppError> {
     let (dataset, index) = crate::embedded::load()?;
     let engine = FilterEngine::from_stored_index(Arc::new(dataset), index)?;
-    let total = engine.dataset.stored.locations.len();
+    let total = engine.dataset().stored.locations.len();
     assert!(total > 0);
     let Some(column) = engine.order(SortField::Name) else {
         return Err(AppError::InvalidData(

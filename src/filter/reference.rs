@@ -39,7 +39,7 @@ impl FilterEngine {
             .iter()
             .copied()
             .filter(|id| {
-                self.dataset
+                self.dataset()
                     .location(*id)
                     .is_some_and(|record| reference.matches(record, filters, &query))
             })

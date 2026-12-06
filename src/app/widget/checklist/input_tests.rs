@@ -1,5 +1,6 @@
 //! Checklist event handling against the tree state: wheel and touch scrolling, the touch
-//! gesture, focus from presses, rows that were replaced, and toggles without a message.
+//! gesture, rows that were replaced, and toggles without a message. Focus from presses is
+//! tested in `focus_tests`, with the helpers defined here.
 
 use iced::advanced::Shell;
 use iced::advanced::widget::Operation;
@@ -23,31 +24,42 @@ const BOUNDS: Rectangle = Rectangle {
     height: 196.0,
 };
 /// A point on the fourth row of an unscrolled list.
-const ROW_3: Point = Point::new(60.0, 20.0 + 3.0 * 28.0 + 10.0);
+pub(super) const ROW_3: Point = Point::new(60.0, 20.0 + 3.0 * 28.0 + 10.0);
 
 /// A toggle the list published.
 #[derive(Clone, Debug, PartialEq)]
-struct Toggled(u32, bool);
+pub(super) struct Toggled(u32, bool);
 
 /// A list of `count` unchecked rows that publishes every toggle.
-fn list(count: usize) -> Checklist<'static, Toggled, Rows> {
+pub(super) fn list(count: usize) -> Checklist<'static, Toggled, Rows> {
     Checklist::new(Rows(vec![("Option", false); count]))
         .on_toggle(|option, checked| Some(Toggled(option, checked)))
 }
 
 /// Delivers one event with the pointer at `at`, or with no pointer, as during a touch.
-fn send<M: ChecklistModel>(
+pub(super) fn send<M: ChecklistModel>(
     list: &Checklist<'_, Toggled, M>,
     state: &mut ChecklistState,
     event: Event,
     at: Option<Point>,
 ) -> Vec<Toggled> {
-    let mut messages = Vec::new();
-    let mut shell = Shell::new(&mut messages);
     let cursor = match at {
         Some(point) => Cursor::Available(point),
         None => Cursor::Unavailable,
     };
+    send_under(list, state, event, cursor)
+}
+
+/// Delivers one event with the window's cursor in the state `cursor` describes, such as
+/// levitated by a layer above the list.
+pub(super) fn send_under<M: ChecklistModel>(
+    list: &Checklist<'_, Toggled, M>,
+    state: &mut ChecklistState,
+    event: Event,
+    cursor: Cursor,
+) -> Vec<Toggled> {
+    let mut messages = Vec::new();
+    let mut shell = Shell::new(&mut messages);
     list.handle_event(state, &event, BOUNDS, cursor, &mut shell);
     messages
 }
@@ -58,7 +70,7 @@ fn wheel(y: f32) -> Event {
     })
 }
 
-fn pressed(finger: u64, position: Point) -> Event {
+pub(super) fn pressed(finger: u64, position: Point) -> Event {
     Event::Touch(touch::Event::FingerPressed {
         id: Finger(finger),
         position,
@@ -72,7 +84,7 @@ fn moved(finger: u64, position: Point) -> Event {
     })
 }
 
-fn lifted(finger: u64, position: Point) -> Event {
+pub(super) fn lifted(finger: u64, position: Point) -> Event {
     Event::Touch(touch::Event::FingerLifted {
         id: Finger(finger),
         position,
@@ -199,29 +211,6 @@ fn rows_replaced_with_the_same_count_return_the_list_to_its_top() {
     let replaced = list(100).revision(1);
     let _ = send(&replaced, &mut state, moved_pointer, Some(ROW_3));
     assert!(state.offset.abs() < 1e-3, "{}", state.offset);
-}
-
-#[test]
-fn presses_focus_without_the_outline_and_presses_elsewhere_unfocus() {
-    let list = list(100);
-    let outside = Point::new(400.0, 400.0);
-
-    let mut state = ChecklistState::default();
-    let _ = send(&list, &mut state, pressed(1, ROW_3), None);
-    assert_eq!(state.focus, Focus::Pointer, "a tap focuses the list");
-    let _ = send(&list, &mut state, lifted(1, ROW_3), None);
-    let _ = send(&list, &mut state, pressed(1, outside), None);
-    assert_eq!(state.focus, Focus::None, "a tap elsewhere unfocuses it");
-
-    let mut state = ChecklistState {
-        focus: Focus::Keyboard,
-        ..ChecklistState::default()
-    };
-    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
-    let _ = send(&list, &mut state, press.clone(), Some(ROW_3));
-    assert_eq!(state.focus, Focus::Pointer);
-    let _ = send(&list, &mut state, press, Some(outside));
-    assert_eq!(state.focus, Focus::None);
 }
 
 #[test]

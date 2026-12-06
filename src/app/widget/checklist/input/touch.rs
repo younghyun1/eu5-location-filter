@@ -24,19 +24,22 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
     ) {
         match event {
             touch::Event::FingerPressed { id, position } => {
+                // A dialog card or a drawer above the list lets a touch through (only mouse
+                // presses are captured there) but levitates the cursor, so a touch on such a
+                // layer is a press outside the list, as a mouse press there is.
                 let point = match cursor {
-                    mouse::Cursor::Available(point) => point,
-                    mouse::Cursor::Levitating(_) => return,
-                    mouse::Cursor::Unavailable => position,
+                    mouse::Cursor::Available(point) => Some(point),
+                    mouse::Cursor::Levitating(_) => None,
+                    mouse::Cursor::Unavailable => Some(position),
                 };
                 // Focus follows a finger press as it follows a mouse press.
-                let inside = geometry.bounds.contains(point);
-                if state.focus.press(inside) {
+                let inside = point.filter(|point| geometry.bounds.contains(*point));
+                if state.focus.press(inside.is_some()) {
                     shell.request_redraw();
                 }
-                if !inside {
+                let Some(point) = inside else {
                     return;
-                }
+                };
                 // A second finger, or a finger during a thumb drag, does not take the list
                 // over; the same finger pressing again lost its lift and starts afresh.
                 if matches!(state.gesture, Gesture::Idle) || state.gesture.is_held_by_finger(id) {

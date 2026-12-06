@@ -13,6 +13,7 @@ mod builder;
 mod codec;
 #[cfg(all(test, not(target_family = "wasm")))]
 mod codec_tests;
+mod digested;
 mod fields;
 #[cfg(feature = "desktop")]
 mod files;
@@ -32,6 +33,7 @@ pub use builder::{build_pack, import_pack, rebuild_pack, requested_keys};
 #[cfg(feature = "desktop")]
 pub use codec::encode_pack;
 pub use codec::{decode_pack, dictionary_digest, pack_file_name, parse_pack_file_name};
+pub(crate) use digested::DigestedDataset;
 pub use fields::{
     LABEL_SORT_FIELDS, LANGUAGE_INDEPENDENT_SORT_FIELDS, LabelField, is_label_dependent,
 };
