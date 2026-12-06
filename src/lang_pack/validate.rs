@@ -33,8 +33,12 @@ pub fn validate_pack(
 
 /// [`validate_pack`] for a caller that already holds `dictionary_digest` of the dataset's
 /// dictionary, so the dictionary is not hashed again for every pack. The engine keeps that
-/// value from when it was restored. A digest of other content only makes a matching pack fail
-/// its pairing check; it cannot make a mismatched pack pass.
+/// value from when it was restored.
+///
+/// `digest` must be `dictionary_digest(&dataset.stored.dictionary)`. The digest is the only
+/// check of the dictionary's content, so with any other value the pairing check compares the
+/// pack against the dictionary that value names: a pack built for that dictionary, with the
+/// same build ID and counts, passes and is validated against a dataset it was not built for.
 pub(crate) fn validate_paired(
     stored: StoredLanguagePack,
     dataset: &Dataset,
