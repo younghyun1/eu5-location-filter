@@ -1,11 +1,14 @@
+use std::ffi::OsString;
 use std::fs;
+use std::path::{Path, PathBuf};
 
+use crate::AppError;
 use crate::model::{
     EU5_APP_ID, FORMAT_VERSION, Hierarchy, LocationId, LocationKind, LocationRecord, MapColor,
     RiverWidthMetadata, StoredDataset, SymbolId,
 };
 
-use super::{decode_blob, encode_blob, load_dataset, write_dataset};
+use super::{decode_blob, encode_blob, install_blob, load_dataset, write_dataset};
 
 #[test]
 fn blob_round_trip_is_deterministic() {
@@ -65,28 +68,57 @@ fn overwrite_requires_force_and_replacement_validates() {
     let _ = fs::remove_dir_all(directory);
 }
 
-#[test]
-fn a_rejected_dataset_leaves_the_existing_file_untouched() {
-    let directory = std::env::temp_dir().join(format!(
-        "eu5-location-filter-recovery-{}",
-        std::process::id()
-    ));
+/// An empty scratch directory holding `data.bitcode.zst` with the bytes `usable`; returns the
+/// directory and that file.
+fn directory_with_usable_file(name: &str) -> Result<(PathBuf, PathBuf), AppError> {
+    let directory =
+        std::env::temp_dir().join(format!("eu5-location-filter-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&directory);
-    assert!(fs::create_dir_all(&directory).is_ok());
+    fs::create_dir_all(&directory).map_err(|source| AppError::io("create", &directory, source))?;
     let target = directory.join("data.bitcode.zst");
-    assert!(fs::write(&target, b"usable").is_ok());
-    let mut wrong = fixture();
-    wrong.app_id += 1;
-    assert!(write_dataset(&target, &wrong, true).is_err());
-    assert_eq!(fs::read(&target).ok(), Some(b"usable".to_vec()));
-    let names: Vec<_> = fs::read_dir(&directory)
+    fs::write(&target, b"usable").map_err(|source| AppError::io("write", &target, source))?;
+    Ok((directory, target))
+}
+
+/// File names in `directory`.
+fn names(directory: &Path) -> Vec<OsString> {
+    fs::read_dir(directory)
         .into_iter()
         .flatten()
         .flatten()
         .map(|entry| entry.file_name())
-        .collect();
-    assert_eq!(names, ["data.bitcode.zst"]);
+        .collect()
+}
+
+#[test]
+fn an_invalid_dataset_is_refused_before_anything_is_written() -> Result<(), AppError> {
+    let (directory, target) = directory_with_usable_file("refused")?;
+    let mut wrong = fixture();
+    wrong.app_id += 1;
+    // Encoding validates first, so no temporary file is ever created for this dataset.
+    assert!(write_dataset(&target, &wrong, true).is_err());
+    assert_eq!(fs::read(&target).ok(), Some(b"usable".to_vec()));
+    assert_eq!(names(&directory), ["data.bitcode.zst"]);
     let _ = fs::remove_dir_all(directory);
+    Ok(())
+}
+
+#[test]
+fn a_written_copy_that_does_not_load_leaves_the_existing_file_untouched() -> Result<(), AppError> {
+    let (directory, target) = directory_with_usable_file("readback")?;
+    let encoded = encode_blob(&fixture())?;
+    // A copy cut short on its way to the disk: the bytes reach the temporary file, fail to
+    // load from it, and the rename never happens.
+    let cut = encoded.get(..encoded.len() / 2).unwrap_or_default();
+    assert!(install_blob(&target, cut).is_err());
+    assert_eq!(fs::read(&target).ok(), Some(b"usable".to_vec()));
+    assert_eq!(names(&directory), ["data.bitcode.zst"]);
+
+    install_blob(&target, &encoded)?;
+    assert!(load_dataset(&target).is_ok());
+    assert_eq!(names(&directory), ["data.bitcode.zst"]);
+    let _ = fs::remove_dir_all(directory);
+    Ok(())
 }
 
 fn fixture() -> StoredDataset {

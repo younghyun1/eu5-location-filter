@@ -54,7 +54,14 @@ pub fn load_dataset(path: &Path) -> Result<Dataset, AppError> {
 pub fn write_dataset(path: &Path, stored: &StoredDataset, force: bool) -> Result<(), AppError> {
     check_overwrite(path, "data file", force)?;
     let compressed = encode_blob(stored)?;
-    replace_file(path, &compressed, |temp| load_dataset(temp).map(|_| ()))
+    install_blob(path, &compressed)
+}
+
+/// Puts an encoded bundle in place only after its temporary copy loads as a dataset, so a write
+/// the disk cut short or corrupted never replaces a usable file.
+#[cfg(feature = "desktop")]
+fn install_blob(path: &Path, compressed: &[u8]) -> Result<(), AppError> {
+    replace_file(path, compressed, |temp| load_dataset(temp).map(|_| ()))
 }
 
 fn build_dataset(stored: StoredDataset) -> Result<Dataset, AppError> {
