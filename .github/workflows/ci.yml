@@ -30,8 +30,12 @@ jobs:
         run: cargo fmt --check
       - name: Run Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
+      # The font tool is not a default feature, so it is linted and tested in its own steps;
+      # its test run covers the default tests as well.
+      - name: Run Clippy with the font tool
+        run: cargo clippy --locked --all-targets --features font-tool -- -D warnings
       - name: Run tests
-        run: cargo test --locked --all-targets
+        run: cargo test --locked --all-targets --features font-tool
       - name: Check the data core without the interface
         run: cargo check --locked --no-default-features
       - name: Build documentation

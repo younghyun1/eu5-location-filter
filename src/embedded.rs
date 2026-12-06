@@ -73,6 +73,8 @@ mod tests {
             return;
         };
         assert_eq!(dataset.stored.locations.len(), 28_573);
+        assert_eq!(dataset.stored.build_id, crate::model::EU5_BUILD_ID);
+        assert_eq!(index.build_id, crate::model::EU5_BUILD_ID);
         assert_eq!(
             dataset
                 .stored

@@ -38,7 +38,12 @@ fn valid_pack_exposes_localized_text_with_english_gaps() -> Result<(), AppError>
     assert_eq!(pack.label(SymbolId(2)), Some("평지"));
     assert_eq!(pack.label(SymbolId(3)), None);
     assert_eq!(pack.label(SymbolId(u32::MAX)), None);
-    assert_eq!(pack.section().searchable.len(), 2);
+    // The search text is derived from the names, not read from the payload.
+    assert_eq!(
+        pack.section().searchable,
+        ["에이레\0eire\0eire", "황무지\0waste\0waste"]
+    );
+    assert_eq!(pack.section().ranks.len(), pack.section().orders.len());
     Ok(())
 }
 
@@ -126,12 +131,11 @@ fn oversized_diagnostics_are_invalid_data() {
 
 #[test]
 fn section_failures_are_invalid_data() {
-    // Changing a name without rebuilding the section leaves search text for other labels.
-    assert!(invalid(rejected(
-        |pack| pack.strings[0] = "에이리".to_owned()
-    )));
+    // Shorter names without a rebuilt section leave more postings than the search text built
+    // from them can have.
     assert!(invalid(rejected(|pack| {
-        pack.section.searchable.pop();
+        pack.strings[0] = "가".to_owned();
+        pack.strings[1] = "나".to_owned();
     })));
     assert!(invalid(rejected(|pack| {
         if let Some(posting) = pack.section.trigrams.first_mut() {
@@ -142,7 +146,10 @@ fn section_failures_are_invalid_data() {
         pack.section.orders[0].ascending = vec![LocationId(0), LocationId(0)];
     })));
     assert!(invalid(rejected(|pack| {
-        pack.section.orders[0].ascending_ranks.reverse();
+        pack.section.orders[0].descending = vec![LocationId(0), LocationId(2)];
+    })));
+    assert!(invalid(rejected(|pack| {
+        pack.section.orders[0].descending.pop();
     })));
     assert!(invalid(rejected(|pack| {
         pack.section.orders.pop();

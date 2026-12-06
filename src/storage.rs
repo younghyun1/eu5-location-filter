@@ -2,123 +2,59 @@
 
 use std::collections::HashMap;
 #[cfg(feature = "desktop")]
-use std::fs::{self, OpenOptions};
-#[cfg(feature = "desktop")]
-use std::io::Cursor;
-#[cfg(feature = "desktop")]
-use std::io::Write;
-#[cfg(feature = "desktop")]
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::AppError;
-use crate::compression::decode_limited;
+use crate::envelope::{Envelope, Frame};
 use crate::model::{Dataset, StoredDataset};
+#[cfg(feature = "desktop")]
+use crate::replace_file::{check_overwrite, replace_file};
 
 mod validation;
 
 use validation::validate_stored;
 
-const MAGIC: &[u8; 8] = b"EU5LOC\0\x01";
-const MAX_COMPRESSED_SIZE: u64 = 256 * 1024 * 1024;
-const MAX_DECOMPRESSED_SIZE: u64 = 128 * 1024 * 1024;
+/// Largest accepted location bundle, compressed or expanded.
+///
+/// The committed bundle expands to 2.0 MB for 28,573 records, so `MAX_LOCATIONS` records need
+/// about 7 MB; 16 MiB leaves room for that and no more. A compressed frame larger than the
+/// expanded limit could only expand past it, so one value serves both.
+const MAX_SIZE: u64 = 16 * 1024 * 1024;
+
+const ENVELOPE: Envelope = Envelope {
+    magic: b"EU5LOC\0\x01",
+    name: "dataset",
+    max_compressed: MAX_SIZE,
+    max_expanded: MAX_SIZE,
+    frame: Frame::Streamed,
+};
 
 /// Encodes a deterministic zstd frame containing the versioned bitcode payload.
 #[cfg(feature = "desktop")]
 pub fn encode_blob(stored: &StoredDataset) -> Result<Vec<u8>, AppError> {
     validate_stored(stored)?;
-    let payload = bitcode::encode(stored);
-    let payload_len = u64::try_from(payload.len())
-        .map_err(|error| AppError::Encoding(format!("payload length overflow: {error}")))?;
-    if payload_len > MAX_DECOMPRESSED_SIZE.saturating_sub(16) {
-        return Err(AppError::InvalidData(
-            "encoded dataset exceeds decompressed size limit".to_owned(),
-        ));
-    }
-    let mut frame_input = Vec::with_capacity(payload.len().saturating_add(16));
-    frame_input.extend_from_slice(MAGIC);
-    frame_input.extend_from_slice(&payload_len.to_le_bytes());
-    frame_input.extend_from_slice(&payload);
-    let compressed = zstd::stream::encode_all(Cursor::new(frame_input), 22)
-        .map_err(|error| AppError::Compression(error.to_string()))?;
-    if compressed.len() as u64 > MAX_COMPRESSED_SIZE {
-        return Err(AppError::InvalidData(
-            "compressed dataset exceeds size limit".to_owned(),
-        ));
-    }
-    Ok(compressed)
+    ENVELOPE.encode(stored)
 }
 
 /// Decodes and validates a compressed dataset from memory.
 pub fn decode_blob(compressed: &[u8]) -> Result<Dataset, AppError> {
-    if compressed.len() as u64 > MAX_COMPRESSED_SIZE {
-        return Err(AppError::InvalidData(
-            "compressed dataset exceeds size limit".to_owned(),
-        ));
-    }
-    let expanded = decode_limited(compressed, MAX_DECOMPRESSED_SIZE)?;
-    if expanded.get(..MAGIC.len()) != Some(MAGIC.as_slice()) {
-        return Err(AppError::InvalidData(
-            "dataset magic or envelope version is unsupported".to_owned(),
-        ));
-    }
-    let length_bytes: [u8; 8] = expanded
-        .get(8..16)
-        .and_then(|bytes| bytes.try_into().ok())
-        .ok_or_else(|| AppError::InvalidData("dataset length header is truncated".to_owned()))?;
-    let declared = usize::try_from(u64::from_le_bytes(length_bytes))
-        .map_err(|error| AppError::InvalidData(format!("dataset length overflow: {error}")))?;
-    let payload = expanded
-        .get(16..)
-        .ok_or_else(|| AppError::InvalidData("dataset payload is truncated".to_owned()))?;
-    if payload.len() != declared {
-        return Err(AppError::InvalidData(format!(
-            "dataset payload length is {}; header declares {declared}",
-            payload.len()
-        )));
-    }
-    let stored = bitcode::decode::<StoredDataset>(payload)
-        .map_err(|error| AppError::Encoding(error.to_string()))?;
-    build_dataset(stored)
+    build_dataset(ENVELOPE.decode::<StoredDataset>(compressed)?)
 }
 
 /// Loads a compressed dataset while enforcing the on-disk size limit first.
 #[cfg(feature = "desktop")]
 pub fn load_dataset(path: &Path) -> Result<Dataset, AppError> {
-    let metadata = fs::metadata(path).map_err(|source| AppError::io("inspect", path, source))?;
-    if metadata.len() > MAX_COMPRESSED_SIZE {
-        return Err(AppError::InvalidData(format!(
-            "data file exceeds {} bytes",
-            MAX_COMPRESSED_SIZE
-        )));
-    }
-    let compressed = fs::read(path).map_err(|source| AppError::io("read", path, source))?;
+    let compressed = crate::parser::read_limited(path, ENVELOPE.max_compressed)?;
     decode_blob(&compressed)
 }
 
-/// Writes through a validated same-directory temporary file and safely replaces on force.
+/// Writes through a validated same-directory temporary file; replacing an existing file
+/// needs `force`.
 #[cfg(feature = "desktop")]
 pub fn write_dataset(path: &Path, stored: &StoredDataset, force: bool) -> Result<(), AppError> {
-    if path.exists() && !force {
-        return Err(AppError::InvalidData(format!(
-            "data file already exists; pass --force to replace it: {}",
-            path.display()
-        )));
-    }
-    let parent = path
-        .parent()
-        .filter(|value| !value.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(parent)
-        .map_err(|source| AppError::io("create data directory", parent, source))?;
+    check_overwrite(path, "data file", force)?;
     let compressed = encode_blob(stored)?;
-    let temp = temporary_path(path);
-    remove_if_exists(&temp)?;
-    write_and_sync(&temp, &compressed)?;
-    if let Err(error) = load_dataset(&temp) {
-        let _ = fs::remove_file(&temp);
-        return Err(error);
-    }
-    replace(path, &temp)
+    replace_file(path, &compressed, |temp| load_dataset(temp).map(|_| ()))
 }
 
 fn build_dataset(stored: StoredDataset) -> Result<Dataset, AppError> {
@@ -152,88 +88,6 @@ fn build_dataset(stored: StoredDataset) -> Result<Dataset, AppError> {
         by_color,
         localized,
     })
-}
-
-#[cfg(feature = "desktop")]
-fn write_and_sync(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
-    let mut file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(path)
-        .map_err(|source| AppError::io("create temporary data file", path, source))?;
-    file.write_all(bytes)
-        .map_err(|source| AppError::io("write temporary data file", path, source))?;
-    file.flush()
-        .and_then(|()| file.sync_all())
-        .map_err(|source| AppError::io("flush temporary data file", path, source))
-}
-
-#[cfg(feature = "desktop")]
-fn replace(target: &Path, temp: &Path) -> Result<(), AppError> {
-    if !target.exists() {
-        return fs::rename(temp, target)
-            .map_err(|source| AppError::io("install data file", target, source));
-    }
-    let backup = backup_path(target);
-    remove_if_exists(&backup)?;
-    fs::rename(target, &backup)
-        .map_err(|source| AppError::io("back up data file", target, source))?;
-    if let Err(source) = fs::rename(temp, target) {
-        let restore_result = fs::rename(&backup, target);
-        let _ = fs::remove_file(temp);
-        return match restore_result {
-            Ok(()) => Err(AppError::io(
-                "install replacement data file",
-                target,
-                source,
-            )),
-            Err(restore) => Err(AppError::InvalidData(format!(
-                "replacement failed ({source}) and backup restore failed ({restore}); backup remains at {}",
-                backup.display()
-            ))),
-        };
-    }
-    if let Err(error) = load_dataset(target) {
-        let remove_result = fs::remove_file(target);
-        let restore_result = remove_result.and_then(|()| fs::rename(&backup, target));
-        return match restore_result {
-            Ok(()) => Err(error),
-            Err(restore) => Err(AppError::InvalidData(format!(
-                "replacement validation failed ({error}) and backup restore failed ({restore}); backup remains at {}",
-                backup.display()
-            ))),
-        };
-    }
-    remove_if_exists(&backup)
-}
-
-#[cfg(feature = "desktop")]
-fn temporary_path(path: &Path) -> PathBuf {
-    let name = path
-        .file_name()
-        .map_or_else(|| "eu5-locations".into(), |value| value.to_os_string());
-    let mut temp_name = name;
-    temp_name.push(format!(".{}.tmp", std::process::id()));
-    path.with_file_name(temp_name)
-}
-
-#[cfg(feature = "desktop")]
-fn backup_path(path: &Path) -> PathBuf {
-    let name = path
-        .file_name()
-        .map_or_else(|| "eu5-locations".into(), |value| value.to_os_string());
-    let mut backup_name = name;
-    backup_name.push(".bak");
-    path.with_file_name(backup_name)
-}
-
-#[cfg(feature = "desktop")]
-fn remove_if_exists(path: &Path) -> Result<(), AppError> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(source) => Err(AppError::io("remove stale data file", path, source)),
-    }
 }
 
 #[cfg(all(test, feature = "desktop"))]

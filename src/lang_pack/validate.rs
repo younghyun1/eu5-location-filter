@@ -18,7 +18,8 @@ const MAX_DIAGNOSTICS: usize = 64;
 /// Longest diagnostic code in bytes.
 const MAX_DIAGNOSTIC_CODE_BYTES: usize = 64;
 
-/// Checks pairing, bounds, permutations, ranks, and postings against `dataset`.
+/// Checks pairing, bounds, permutations, and postings against `dataset`, and derives what the
+/// payload leaves out: the search text of every location and the ranks of every order.
 ///
 /// Runs in linear time over the pack; the desktop loader calls it off the UI thread.
 pub fn validate_pack(
@@ -26,35 +27,27 @@ pub fn validate_pack(
     dataset: &Dataset,
     expected: GameLanguage,
 ) -> Result<ValidatedLanguagePack, AppError> {
-    let digest = dictionary_digest(&dataset.stored.dictionary);
-    validate_paired(stored, dataset, expected, digest)
-}
-
-/// [`validate_pack`] with the dataset's dictionary digest already computed.
-pub(crate) fn validate_paired(
-    stored: StoredLanguagePack,
-    dataset: &Dataset,
-    expected: GameLanguage,
-    digest: u64,
-) -> Result<ValidatedLanguagePack, AppError> {
     if stored.format_version != PACK_FORMAT_VERSION || stored.app_id != EU5_APP_ID {
         return Err(AppError::InvalidData(
             "language pack schema or application ID is unsupported".to_owned(),
         ));
     }
+    let digest = dictionary_digest(&dataset.stored.dictionary);
     check_pairing(&stored, dataset, expected, digest)?;
     check_strings(&stored)?;
     check_references(&stored)?;
     check_diagnostics(&stored)?;
-    {
+    let runtime = {
         // The resolved text borrows the pack, so it must end before the pack moves below.
         let text = resolve_text(dataset, Some(&stored));
-        crate::filter::validate_language_section(&stored.section, dataset, Some(&text))?;
-    }
+        crate::filter::validate_pack_section(&stored.section, dataset, &text)?
+    };
     let label_by_symbol = dense_labels(&stored)?;
     Ok(ValidatedLanguagePack {
         stored,
         label_by_symbol,
+        searchable: runtime.searchable,
+        ranks: runtime.ranks,
     })
 }
 

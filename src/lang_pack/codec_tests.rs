@@ -2,7 +2,7 @@
 
 use super::{
     GameLanguage, MAX_PACK_COMPRESSED_SIZE, MAX_PACK_DECOMPRESSED_SIZE, PACK_MAGIC, decode_pack,
-    dictionary_digest, pack_file_name,
+    dictionary_digest, pack_file_name, parse_pack_file_name,
 };
 use crate::AppError;
 
@@ -24,6 +24,33 @@ fn english_has_no_pack_file_and_others_carry_the_build() {
 }
 
 #[test]
+fn file_names_parse_back_to_language_and_build() {
+    for language in GameLanguage::PACKED {
+        let name = pack_file_name(language, 26_547_371).unwrap_or_default();
+        assert_eq!(parse_pack_file_name(&name), Some((language, 26_547_371)));
+    }
+    assert_eq!(
+        parse_pack_file_name("pt-br.1.bitcode.zst"),
+        Some((GameLanguage::BrazilianPortuguese, 1))
+    );
+    for rejected in [
+        "ko.bitcode.zst",
+        "ko.x1.bitcode.zst",
+        "ko.+1.bitcode.zst",
+        "ko.1.bitcode.zst.tmp",
+        "ko.1.bitcode.zst.123.tmp",
+        "kor.1.bitcode.zst",
+        "pt.1.bitcode.zst",
+        "en.1.bitcode.zst",
+        "ko.99999999999999999999999.bitcode.zst",
+        "eu5-indexes.bitcode.zst",
+        ".1.bitcode.zst",
+    ] {
+        assert_eq!(parse_pack_file_name(rejected), None, "{rejected}");
+    }
+}
+
+#[test]
 fn digest_separates_entry_boundaries() {
     let joined = dictionary_digest(&["ab".to_owned(), "c".to_owned()]);
     let split = dictionary_digest(&["a".to_owned(), "bc".to_owned()]);
@@ -42,11 +69,22 @@ fn rejects_oversized_input_before_decompression() {
 
 #[test]
 fn rejects_oversized_expansion() {
-    let size = usize::try_from(MAX_PACK_DECOMPRESSED_SIZE + 1).unwrap_or(0);
-    let compressed = zstd::bulk::compress(&vec![0_u8; size], 1).unwrap_or_default();
-    assert!(!compressed.is_empty());
+    // An envelope that declares one byte more than the limit allows is refused from its
+    // header, whether or not the payload follows.
+    let largest = MAX_PACK_DECOMPRESSED_SIZE - 16;
+    let declared_only = frame(PACK_MAGIC, largest + 1, &[]);
     assert!(matches!(
-        decode_pack(&compressed),
+        decode_pack(&declared_only),
+        Err(AppError::InvalidData(_))
+    ));
+    let size = usize::try_from(largest + 1).unwrap_or(0);
+    let whole = frame(PACK_MAGIC, largest + 1, &vec![0_u8; size]);
+    assert!(!whole.is_empty());
+    assert!(matches!(decode_pack(&whole), Err(AppError::InvalidData(_))));
+    // A frame whose declared length fits but whose content runs on is refused as well.
+    let runaway = frame(PACK_MAGIC, 8, &vec![0_u8; size]);
+    assert!(matches!(
+        decode_pack(&runaway),
         Err(AppError::InvalidData(_))
     ));
 }

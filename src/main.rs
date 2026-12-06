@@ -1,15 +1,16 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-//! Desktop entry point: the iced interface by default, plus offline import, reindex, diff and
-//! font-pack commands.
+//! Desktop entry point: the iced interface by default, plus offline import, reindex and diff
+//! commands, and the font-pack command in builds with the `font-tool` feature.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use eu5_location_filter::filter::FilterEngine;
+#[cfg(feature = "font-tool")]
 use eu5_location_filter::font_pack::{self, FontPackArgs};
-use eu5_location_filter::import::{self, ImportProgress, import_game};
+use eu5_location_filter::import::{self, ImportStage, ImportTargets, PackTargets};
 use eu5_location_filter::lang_pack::{GameLanguage, Labels, ValidatedLanguagePack};
 use eu5_location_filter::model::Dataset;
 use eu5_location_filter::{AppError, app, bundle_diff, index_storage, steam, storage};
@@ -74,7 +75,9 @@ enum Command {
         #[arg(long, value_delimiter = ',', value_parser = parse_language)]
         languages: Vec<GameLanguage>,
     },
-    /// Generate the lazy script font packs from local source fonts.
+    /// Generate the embedded faces and the lazy script font packs from local source fonts.
+    /// Only builds with the `font-tool` feature carry this command.
+    #[cfg(feature = "font-tool")]
     Fonts {
         /// Directory holding the source font files.
         #[arg(long)]
@@ -129,6 +132,7 @@ fn main() -> ExitCode {
             &languages,
             force,
         ),
+        #[cfg(feature = "font-tool")]
         Some(Command::Fonts {
             source_dir,
             output_dir,
@@ -152,16 +156,16 @@ fn parse_language(value: &str) -> Result<GameLanguage, String> {
         .map_err(|error| error.to_string())
 }
 
-fn print_progress(progress: ImportProgress) {
-    if progress.total > 0 {
-        eprintln!(
-            "{} ({}/{})",
-            progress.stage.label(),
-            progress.current,
-            progress.total
-        );
-    } else {
-        eprintln!("{}", progress.stage.label());
+/// Prints one line per reported stage with its position among all stages; pack progress adds
+/// how many packs are already written.
+fn print_progress(stage: ImportStage) {
+    let step = stage.ordinal() + 1;
+    let steps = ImportStage::COUNT;
+    match stage {
+        ImportStage::LanguagePack { done, total } => {
+            eprintln!("{} {done}/{total} ({step}/{steps})", stage.label());
+        }
+        _ => eprintln!("{} ({step}/{steps})", stage.label()),
     }
 }
 
@@ -243,33 +247,29 @@ fn run_import(
     force: bool,
 ) -> Result<(), AppError> {
     let installation = steam::discover(game_dir)?;
-    let stored = import_game(&installation, print_progress)?;
-    storage::write_dataset(data_file, &stored, force)?;
-    // Packs pair with the bundle exactly as it reads back from disk.
-    let dataset = storage::load_dataset(data_file)?;
-    let index = FilterEngine::build_stored_index(&dataset);
-    index.validate(&dataset)?;
-    index_storage::write_index(index_file, &index, force)?;
-    let packs = import::write_language_packs(
-        &installation,
-        &dataset,
-        languages,
-        lang_dir,
+    let targets = ImportTargets {
+        data_file,
+        index_file,
+        packs: Some(PackTargets {
+            lang_dir,
+            languages,
+        }),
         force,
-        print_progress,
-    )?;
+    };
+    let imported = import::import_bundles(&installation, &targets, print_progress)?;
     println!(
         "Imported {} locations from EU5 build {} into {} and {}, with {} language packs in {}",
-        dataset.stored.locations.len(),
-        dataset.stored.build_id,
+        imported.dataset.stored.locations.len(),
+        imported.dataset.stored.build_id,
         data_file.display(),
         index_file.display(),
-        packs.len(),
+        imported.packs.len(),
         lang_dir.display()
     );
     Ok(())
 }
 
+#[cfg(feature = "font-tool")]
 fn run_fonts(
     source_dir: PathBuf,
     output_dir: PathBuf,

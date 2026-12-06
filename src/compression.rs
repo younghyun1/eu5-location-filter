@@ -1,31 +1,36 @@
-//! Target-specific bounded zstd decompression.
+//! Target-specific zstd decompression behind one streaming reader.
 
 use std::io::Read;
 
 use crate::AppError;
 
-pub(crate) fn decode_limited(compressed: &[u8], limit: u64) -> Result<Vec<u8>, AppError> {
-    let mut expanded = Vec::new();
-    decoder(compressed, limit)?
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut expanded)
-        .map_err(|error| AppError::Compression(error.to_string()))?;
-    if expanded.len() as u64 > limit {
-        return Err(AppError::InvalidData(
-            "decompressed payload exceeds its size limit".to_owned(),
-        ));
-    }
-    Ok(expanded)
-}
-
+/// Opens a streaming decoder over one zstd frame.
+///
+/// `max_window` is the largest history window the frame may declare; a frame that asks for
+/// more is rejected instead of decoded. The caller bounds the output by how much it reads.
 #[cfg(not(target_family = "wasm"))]
-fn decoder(compressed: &[u8], _limit: u64) -> Result<impl Read, AppError> {
-    zstd::stream::read::Decoder::new(compressed)
-        .map_err(|error| AppError::Compression(error.to_string()))
+pub(crate) fn decoder(compressed: &[u8], max_window: u64) -> Result<impl Read + '_, AppError> {
+    let mut decoder = match zstd::stream::read::Decoder::new(compressed) {
+        Ok(decoder) => decoder,
+        Err(error) => return Err(AppError::Compression(error.to_string())),
+    };
+    // zstd takes the limit as a power of two; rounding down keeps it at or below `max_window`.
+    match decoder.window_log_max(max_window.max(1).ilog2()) {
+        Ok(()) => Ok(decoder),
+        Err(error) => Err(AppError::Compression(error.to_string())),
+    }
 }
 
+/// Opens a streaming decoder over one zstd frame.
+///
+/// `max_window` is the largest history window the frame may declare; a frame that asks for
+/// more is rejected instead of decoded. The pure Rust decoder grows its history buffer with
+/// the output, so a large declared window costs nothing until that much has been decoded, and
+/// the caller bounds the output by how much it reads.
 #[cfg(target_family = "wasm")]
-fn decoder(compressed: &[u8], limit: u64) -> Result<impl Read, AppError> {
-    ruzstd::decoding::StreamingDecoder::new_with_max_window_size(compressed, limit)
-        .map_err(|error| AppError::Compression(error.to_string()))
+pub(crate) fn decoder(compressed: &[u8], max_window: u64) -> Result<impl Read + '_, AppError> {
+    match ruzstd::decoding::StreamingDecoder::new_with_max_window_size(compressed, max_window) {
+        Ok(decoder) => Ok(decoder),
+        Err(error) => Err(AppError::Compression(error.to_string())),
+    }
 }

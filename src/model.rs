@@ -20,6 +20,8 @@ pub const FORMAT_VERSION: u16 = 3;
 pub const EU5_APP_ID: u32 = 3_450_310;
 /// Europa Universalis V version represented by the committed bundles.
 pub const EU5_GAME_VERSION: &str = "1.4.8";
+/// Steam build ID of that version, which the committed bundles and pack file names carry.
+pub const EU5_BUILD_ID: u64 = 26_547_371;
 /// Upper bound that prevents hostile blobs from growing startup memory without limit.
 pub const MAX_SYMBOLS: usize = 200_000;
 /// Upper bound for dictionary text in bytes.

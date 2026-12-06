@@ -108,6 +108,7 @@ The parent resolves each token to sRGB from computed styles at the moment it sen
 | Id | Element | Purpose |
 | --- | --- | --- |
 | `canvas` | `<canvas>` | Placeholder named by `window::Settings.platform_specific.target = Some("canvas")`; iced replaces it with its own canvas, which has no id, so styles use the `canvas` element selector |
+| `eu5-search` | `<input type="search" hidden>` | Global search field placed over the header's search slot, because the canvas receives no input-method composition; see [Search field](#search-field) |
 | `eu5-error` | `<div role="alert" hidden>` | Error surface, outside the canvas so the replacement cannot remove it |
 | `eu5-error-text` | `<p>` inside `eu5-error` | Error message text |
 
@@ -117,9 +118,9 @@ The document sets `<meta name="color-scheme" content="light dark">` and leaves t
 
 1. Define the four globals the application imports: `globalThis.cyhdevEu5ReportState`, `globalThis.cyhdevEu5FetchAsset`, `globalThis.cyhdevEu5SearchOverlay` and `globalThis.cyhdevEu5FocusSearch` (below). They must exist before `init()`, because the application may call them during startup.
 2. Register the `message` listener. Until the exports are callable it validates and keeps only the latest valid host message.
-3. Check for a renderer: `navigator.gpu.requestAdapter()` resolving to an adapter within 3 seconds, or else a non-null `getContext("webgl2")` on a detached canvas, whose context is released through `WEBGL_lose_context`. A `navigator.gpu` object alone does not prove an adapter exists.
-4. If neither renderer is available, show `eu5-error` with "This viewer needs WebGPU or WebGL 2, and this browser provides neither." and stop: no `init()`, no ready.
-5. `await init()` from `./pkg/eu5_location_filter.js`. The start function hands the event loop to the browser and returns. A rejection whose message contains "Using exceptions for control flow" counts as success; any other rejection shows "The viewer could not start. Reload the page to try again." and stops.
+3. Request `./pkg/eu5_location_filter_bg.wasm` with `fetch` and, without waiting for it, check for a renderer: `navigator.gpu.requestAdapter()` resolving to an adapter within 3 seconds, or else a non-null `getContext("webgl2")` on a detached canvas, whose context is released through `WEBGL_lose_context`. A `navigator.gpu` object alone does not prove an adapter exists. The download does not depend on the renderer, so it runs during the check instead of after it.
+4. If neither renderer is available, show `eu5-error` with "This viewer needs WebGPU or WebGL 2, and this browser provides neither." and stop: no `init()`, no ready. The module has been requested by then but is never instantiated.
+5. `await init({ module_or_path })` from `./pkg/eu5_location_filter.js` with the pending request of step 3, which the generated glue awaits and instantiates from; a failed request rejects here. The start function hands the event loop to the browser and returns. A rejection whose message contains "Using exceptions for control flow" counts as success; any other rejection shows "The viewer could not start. Reload the page to try again." and stops.
 6. Mark the exports callable and apply the buffered host message, if any.
 7. Unless standalone, post `cyhdev:eu5-ready`.
 
@@ -158,7 +159,7 @@ The canvas receives no input-method composition and no clipboard in the browser 
 - **Focus.** Ctrl+F or Cmd+F in the browser calls `cyhdevEu5FocusSearch()`, which focuses the field and selects its text after the current call returns. The application decides with the same test whether the key acts and whether the field is shown, so it never asks for focus on a hidden field. Escape in the field blurs it and returns focus to the canvas.
 - **Look.** The field starts hidden and is styled from the last valid host message: surface background, ink text, line border and an accent focus outline, with the built-in dark values before any message, in `14px system-ui`.
 
-Both globals are defined before `init()`, never throw, and never call back into WebAssembly synchronously; `set_search_text` is called only from DOM events, outside any application update.
+Both search globals are defined before `init()`, never throw, and never call back into WebAssembly synchronously; `set_search_text` is called only from DOM events, outside any application update.
 
 ## WebAssembly interface
 
@@ -200,7 +201,7 @@ extern "C" {
 }
 ```
 
-`catch` turns a missing global or a thrown exception into `Err`, which the application ignores for reports and for the search field, and treats as a failed load for assets.
+`catch` turns a missing global or a thrown exception into `Err`, which the application ignores for reports and for the search field (the browser build then has no input-method search) and treats as a failed load for assets.
 
 **Before the application has loaded.** The exports can run before the iced application has booted and before the dataset has decoded. Each one stores its validated value in a fixed slot (palette, locale, motion, view state, search text), where a later call replaces an earlier one, and wakes the application's host subscription. Palette, locale and motion are read once at boot, so the first frame already uses them, and then on every wake. A queued view state is applied once the dataset and its facet option lists are ready and, when the locale shows game text from a language pack that is still loading, once that pack is installed or has failed: a search written in that language matches nothing in the English text, so applying the string earlier would empty the result and drop the selected location with it. The view state then replaces the whole filter, sort and selection state. While it waits, the application shows its default view and reports nothing, so the parent keeps the link in its address. The slots hold at most one value each, so nothing grows with the number of messages.
 

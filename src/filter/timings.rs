@@ -3,7 +3,7 @@
 use super::{FilterEngine, FilterSet, FloatRange, SortField};
 use crate::{
     AppError,
-    lang_pack::{GameLanguage, decode_pack},
+    lang_pack::{GameLanguage, decode_pack, validate_pack},
     model::{LocationId, SymbolId},
 };
 use std::{
@@ -140,12 +140,12 @@ fn compares_sparse_sort_strategy() -> Result<(), AppError> {
     let engine = FilterEngine::from_stored_index(Arc::new(dataset), index)?;
     let total = engine.dataset.stored.locations.len();
     assert!(total > 0);
-    let Some(stored) = engine.order(SortField::Name) else {
+    let Some(column) = engine.order(SortField::Name) else {
         return Err(AppError::InvalidData(
             "name sort order is missing".to_owned(),
         ));
     };
-    let order = &stored.ascending;
+    let order = &column.stored.ascending;
     for count in [1, 16, 64, 256, 512, 1024, 4096, 16384, total] {
         let mut mask = super::bitmap::Bitmap::empty(total);
         // Spread IDs across the dataset instead of accidentally benchmarking already
@@ -155,7 +155,7 @@ fn compares_sparse_sort_strategy() -> Result<(), AppError> {
                 mask.insert(LocationId(id));
             }
         }
-        let indexed = || super::sort::select(stored, &mask, true);
+        let indexed = || super::sort::select(column, &mask, true);
         let scanned = || {
             order
                 .iter()
@@ -210,8 +210,9 @@ fn compares_korean_queries_to_scan() -> Result<(), AppError> {
             "the Korean pack is not embedded in this build".to_owned(),
         ));
     };
+    // The same decode and validation the application runs when the language is selected.
     let started = Instant::now();
-    let pack = engine.validate_language_pack(decode_pack(bytes)?, GameLanguage::Korean)?;
+    let pack = validate_pack(decode_pack(bytes)?, engine.dataset(), GameLanguage::Korean)?;
     eprintln!("Korean decode and validate: {:?}", started.elapsed());
     engine.install_language_pack(pack)?;
     for (name, search) in [

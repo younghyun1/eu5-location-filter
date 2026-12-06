@@ -1,9 +1,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::{GameInstallation, atom_at, object_at};
+use super::{GameInstallation, atom_at, explicit_build_id, object_at};
 use crate::AppError;
 use crate::lang_pack::GameLanguage;
+use crate::model::EU5_APP_ID;
 use crate::parser::{VdfEntry, VdfValue};
 
 #[test]
@@ -59,6 +60,40 @@ fn localization_roots_follow_the_language_directory() -> Result<(), AppError> {
             .localization_roots(GameLanguage::Korean)
             .is_empty()
     );
+    let _ = fs::remove_dir_all(root);
+    Ok(())
+}
+
+#[test]
+fn only_a_missing_manifest_means_build_zero() -> Result<(), AppError> {
+    let root = std::env::temp_dir().join(format!(
+        "eu5-location-filter-manifest-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&root);
+    let library = root.join("steamapps");
+    let game = library.join("common").join("Europa Universalis V");
+    fs::create_dir_all(&game).map_err(|source| AppError::io("create", &game, source))?;
+    // No manifest beside the library, and a directory that is not inside a library at all.
+    assert_eq!(explicit_build_id(&game).ok(), Some(0));
+    assert_eq!(explicit_build_id(&root).ok(), Some(0));
+    let manifest = library.join(format!("appmanifest_{EU5_APP_ID}.acf"));
+    let write = |text: &str| {
+        fs::write(&manifest, text).map_err(|source| AppError::io("write", &manifest, source))
+    };
+    write("\"AppState\" { \"installdir\" \"Europa Universalis V\" \"buildid\" \"26547371\" }")?;
+    assert_eq!(explicit_build_id(&game).ok(), Some(26_547_371));
+    // A manifest that is present but unusable must not turn into build zero.
+    write("\"AppState\" { \"installdir\" \"Europa Universalis V\" }")?;
+    assert!(matches!(
+        explicit_build_id(&game),
+        Err(AppError::Installation(_))
+    ));
+    write("\"AppState\" {")?;
+    assert!(matches!(
+        explicit_build_id(&game),
+        Err(AppError::Parse { .. })
+    ));
     let _ = fs::remove_dir_all(root);
     Ok(())
 }

@@ -1,5 +1,6 @@
 //! Parser for Paradox assignment files.
 
+use super::{MAX_NESTING, nesting_message};
 use crate::AppError;
 
 /// One item inside a Paradox document or block.
@@ -35,6 +36,8 @@ struct Token {
 }
 
 /// Parses a complete Paradox assignment document while retaining source order.
+///
+/// Blocks nested deeper than `MAX_NESTING` are a parse error.
 pub fn parse_document(source_name: &str, input: &[u8]) -> Result<Vec<Entry>, AppError> {
     let tokens = lex(source_name, input)?;
     let mut parser = Parser {
@@ -42,7 +45,7 @@ pub fn parse_document(source_name: &str, input: &[u8]) -> Result<Vec<Entry>, App
         tokens,
         position: 0,
     };
-    let entries = parser.parse_entries(false)?;
+    let entries = parser.parse_entries(0)?;
     if parser.position != parser.tokens.len() {
         return Err(parser.error_here("unexpected trailing token"));
     }
@@ -56,7 +59,10 @@ struct Parser<'a> {
 }
 
 impl Parser<'_> {
-    fn parse_entries(&mut self, in_block: bool) -> Result<Vec<Entry>, AppError> {
+    /// Parses entries up to the end of the document (`depth` zero) or of the block at
+    /// `depth` levels of nesting.
+    fn parse_entries(&mut self, depth: usize) -> Result<Vec<Entry>, AppError> {
+        let in_block = depth > 0;
         let mut entries = Vec::new();
         loop {
             let Some(token) = self.tokens.get(self.position) else {
@@ -82,7 +88,7 @@ impl Parser<'_> {
                 Some(TokenKind::Equals)
             ) {
                 self.position += 1;
-                entries.push(Entry::Assignment(word, self.parse_value()?));
+                entries.push(Entry::Assignment(word, self.parse_value(depth)?));
             } else if in_block {
                 entries.push(Entry::Atom(word));
             } else {
@@ -91,7 +97,7 @@ impl Parser<'_> {
         }
     }
 
-    fn parse_value(&mut self) -> Result<Value, AppError> {
+    fn parse_value(&mut self, depth: usize) -> Result<Value, AppError> {
         let Some(token) = self.tokens.get(self.position) else {
             return Err(self.error_here("missing assignment value"));
         };
@@ -106,19 +112,30 @@ impl Parser<'_> {
                     // Jomini uses tagged blocks such as `rgb { 1 2 3 }`. Callers
                     // interested only in assignment structure can treat these as blocks.
                     self.position += 1;
-                    self.parse_entries(true).map(Value::Block)
+                    self.parse_block(depth)
                 } else {
                     Ok(Value::Atom(value))
                 }
             }
             TokenKind::LeftBrace => {
                 self.position += 1;
-                self.parse_entries(true).map(Value::Block)
+                self.parse_block(depth)
             }
             TokenKind::Equals | TokenKind::RightBrace => {
                 Err(self.error_here("invalid assignment value"))
             }
         }
+    }
+
+    /// Parses the block whose opening brace was just consumed inside `depth` levels.
+    ///
+    /// Each block is one level of recursion, so refusing the level past the limit bounds the
+    /// stack; the nested values are then never built, which bounds their recursive drop too.
+    fn parse_block(&mut self, depth: usize) -> Result<Value, AppError> {
+        if depth >= MAX_NESTING {
+            return Err(self.error_here(&nesting_message()));
+        }
+        self.parse_entries(depth + 1).map(Value::Block)
     }
 
     fn error_here(&self, message: &str) -> AppError {
@@ -219,6 +236,8 @@ fn read_quoted(source_name: &str, input: &[u8], offset: &mut usize) -> Result<To
 #[cfg(test)]
 mod tests {
     use super::{Entry, Value, parse_document};
+    use crate::AppError;
+    use crate::parser::MAX_NESTING;
 
     #[test]
     fn parses_comments_compact_blocks_and_lists() {
@@ -237,5 +256,27 @@ mod tests {
     fn rejects_malformed_documents() {
         assert!(parse_document("test", b"a = { b = 1").is_err());
         assert!(parse_document("test", b"bare").is_err());
+    }
+
+    fn nested(levels: usize) -> String {
+        format!("{}{}", "a={".repeat(levels), "}".repeat(levels))
+    }
+
+    #[test]
+    fn nesting_is_bounded_instead_of_overflowing_the_stack() {
+        assert!(parse_document("test", nested(MAX_NESTING).as_bytes()).is_ok());
+        let one_too_deep = parse_document("test", nested(MAX_NESTING + 1).as_bytes());
+        assert!(matches!(one_too_deep, Err(AppError::Parse { .. })));
+        // Three bytes per level: this fits every size limit and used to exhaust the stack.
+        let hostile = "a={".repeat(100_000);
+        let rejected = parse_document("test", hostile.as_bytes());
+        assert!(
+            matches!(rejected, Err(AppError::Parse { message, .. }) if message.contains("nesting"))
+        );
+        let tagged = format!("{}{}", "a=rgb {".repeat(100_000), "}".repeat(100_000));
+        assert!(matches!(
+            parse_document("test", tagged.as_bytes()),
+            Err(AppError::Parse { .. })
+        ));
     }
 }

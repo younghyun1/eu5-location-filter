@@ -1,10 +1,6 @@
-//! Manifest rendering and crash-safe file writes.
-
-use std::fs;
-use std::path::Path;
+//! Manifest rendering.
 
 use super::report::FontPackReport;
-use crate::AppError;
 
 /// Name of the manifest inside the output directory.
 pub(super) const MANIFEST_NAME: &str = "manifest.json";
@@ -72,16 +68,6 @@ pub(super) fn render(report: &FontPackReport) -> String {
         "\n  ]\n}\n"
     });
     out
-}
-
-/// Writes `bytes` to a sibling temporary file and renames it over `path`, so an interrupted run
-/// never leaves a truncated font behind.
-pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".tmp");
-    let temporary = std::path::PathBuf::from(temporary);
-    fs::write(&temporary, bytes).map_err(|source| AppError::io("write", &temporary, source))?;
-    fs::rename(&temporary, path).map_err(|source| AppError::io("replace", path, source))
 }
 
 #[cfg(test)]

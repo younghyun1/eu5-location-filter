@@ -1,18 +1,19 @@
-//! Ignored checks over a locally generated blob. No game data is packaged with the tests.
+//! Ignored checks over the committed location bundle, or over another bundle named by
+//! `EU5_DATA_FILE`. They read no game installation.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eu5_location_filter::filter::{FilterEngine, FilterSet, SortField};
-use eu5_location_filter::model::{LocationKind, MAX_RIVER_LEVEL};
+use eu5_location_filter::model::{EU5_BUILD_ID, LocationKind, MAX_RIVER_LEVEL};
 use eu5_location_filter::storage;
 
 #[test]
-#[ignore = "requires a local build-26547371 data blob"]
+#[ignore = "full-bundle invariants of the reference import; reads the committed bundle"]
 fn verifies_reference_install_import() -> Result<(), eu5_location_filter::AppError> {
     let dataset = load_local_blob()?;
-    assert_eq!(dataset.stored.build_id, 24_187_685);
+    assert_eq!(dataset.stored.build_id, EU5_BUILD_ID);
     assert_eq!(dataset.stored.locations.len(), 28_573);
     assert_eq!(
         dataset
@@ -111,9 +112,14 @@ fn benchmark(engine: &FilterEngine, filters: &FilterSet, iterations: usize) -> D
     maximum
 }
 
+/// Loads `EU5_DATA_FILE`, or the committed bundle the importer writes by default.
 fn load_local_blob() -> Result<eu5_location_filter::model::Dataset, eu5_location_filter::AppError> {
-    let path = std::env::var_os("EU5_DATA_FILE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("eu5-locations.bitcode.zst"));
+    let path = match std::env::var_os("EU5_DATA_FILE") {
+        Some(path) => PathBuf::from(path),
+        None => PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/eu5-locations.bitcode.zst"
+        )),
+    };
     storage::load_dataset(&path)
 }

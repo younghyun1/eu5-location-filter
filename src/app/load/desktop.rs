@@ -26,8 +26,9 @@ use crate::{AppError, embedded};
 const EVENT_CAPACITY: usize = 16;
 /// Pause between attempts to queue the final result when the buffer is full.
 const RESULT_RETRY: Duration = Duration::from_millis(5);
-/// Fraction shown while the engine is restored or built after the bundles are decoded.
-const PREPARE_FRACTION: f32 = 0.9;
+/// Fraction shown while the engine is restored or built after the bundles are decoded. An
+/// import scales its own stages into the share below it.
+pub(super) const PREPARE_FRACTION: f32 = 0.9;
 
 /// What the loader thread reports.
 enum LoadEvent {

@@ -39,8 +39,9 @@ fn varied_pack_engine() -> Result<FilterEngine, AppError> {
         (SymbolId(5), "밀"),
     ];
     let pack = pack_with(&dataset, GameLanguage::Korean, &names, &labels);
-    let mut engine = FilterEngine::new(Arc::new(dataset));
-    let validated = engine.validate_language_pack(pack, GameLanguage::Korean)?;
+    let dataset = Arc::new(dataset);
+    let validated = validate_pack(pack, &dataset, GameLanguage::Korean)?;
+    let mut engine = FilterEngine::new(dataset);
     engine.install_language_pack(validated)?;
     Ok(engine)
 }
@@ -55,7 +56,7 @@ fn installed_pack_searches_and_labels_then_drop_restores_english() -> Result<(),
             .apply(&search("에이"), SortField::Name, true)
             .is_empty()
     );
-    let pack = engine.validate_language_pack(fixture_pack(&dataset), GameLanguage::Korean)?;
+    let pack = validate_pack(fixture_pack(&dataset), &dataset, GameLanguage::Korean)?;
     engine.install_language_pack(pack)?;
     assert_eq!(engine.active_language(), GameLanguage::Korean);
     assert_eq!(
@@ -97,12 +98,13 @@ fn search_text_keeps_the_english_form_and_prefixes_localized_names() -> Result<(
     let dataset = fixture();
     let index = FilterEngine::build_stored_index(&dataset);
     assert_eq!(index.english.searchable, ["eire\0eire", "waste\0waste"]);
-    let pack = fixture_pack(&dataset);
+    // A pack stores no search text; validation builds it with the localized name in front.
+    let pack = validate_pack(fixture_pack(&dataset), &dataset, GameLanguage::Korean)?;
     assert_eq!(
-        pack.section.searchable,
+        pack.section().searchable,
         ["에이레\0eire\0eire", "황무지\0waste\0waste"]
     );
-    validate_pack(pack, &dataset, GameLanguage::Korean).map(|_| ())
+    Ok(())
 }
 
 #[test]
@@ -115,19 +117,26 @@ fn pack_validated_for_another_dataset_cannot_install() -> Result<(), AppError> {
     let installed = engine.install_language_pack(pack);
     assert!(matches!(installed, Err(AppError::PackMismatch(_))));
     assert_eq!(engine.active_language(), GameLanguage::English);
-    let revalidated = engine.validate_language_pack(fixture_pack(&original), GameLanguage::Korean);
+    let revalidated = validate_pack(
+        fixture_pack(&original),
+        engine.dataset(),
+        GameLanguage::Korean,
+    );
     assert!(matches!(revalidated, Err(AppError::PackMismatch(_))));
     Ok(())
 }
 
 #[test]
-fn engine_and_free_validation_agree() -> Result<(), AppError> {
-    let dataset = Arc::new(fixture());
-    let engine = FilterEngine::new(Arc::clone(&dataset));
-    let by_engine = engine.validate_language_pack(fixture_pack(&dataset), GameLanguage::Korean)?;
-    let free = validate_pack(fixture_pack(&dataset), &dataset, GameLanguage::Korean)?;
-    assert_eq!(by_engine.stored(), free.stored());
-    assert!(Arc::ptr_eq(engine.dataset(), &dataset));
+fn validation_keeps_the_payload_free_of_derived_data() -> Result<(), AppError> {
+    let dataset = fixture();
+    let stored = fixture_pack(&dataset);
+    let validated = validate_pack(stored.clone(), &dataset, GameLanguage::Korean)?;
+    // What a rebuild or an import writes back is the payload as it was read: the search text
+    // and the ranks built for queries stay beside it.
+    assert_eq!(validated.stored(), &stored);
+    let section = validated.section();
+    assert_eq!(section.searchable.len(), dataset.stored.locations.len());
+    assert_eq!(section.ranks.len(), stored.section.orders.len());
     Ok(())
 }
 
@@ -167,7 +176,7 @@ fn name_order_follows_the_installed_pack() -> Result<(), AppError> {
         &[Some("하"), Some("가")],
         &[],
     );
-    let validated = engine.validate_language_pack(pack, GameLanguage::Korean)?;
+    let validated = validate_pack(pack, &dataset, GameLanguage::Korean)?;
     engine.install_language_pack(validated)?;
     assert_eq!(
         engine.apply(&FilterSet::default(), SortField::Name, true),

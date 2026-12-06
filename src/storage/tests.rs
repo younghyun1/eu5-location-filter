@@ -5,7 +5,7 @@ use crate::model::{
     RiverWidthMetadata, StoredDataset, SymbolId,
 };
 
-use super::{decode_blob, encode_blob, load_dataset, replace, write_dataset};
+use super::{decode_blob, encode_blob, load_dataset, write_dataset};
 
 #[test]
 fn blob_round_trip_is_deterministic() {
@@ -66,7 +66,7 @@ fn overwrite_requires_force_and_replacement_validates() {
 }
 
 #[test]
-fn failed_replacement_restores_existing_file() {
+fn a_rejected_dataset_leaves_the_existing_file_untouched() {
     let directory = std::env::temp_dir().join(format!(
         "eu5-location-filter-recovery-{}",
         std::process::id()
@@ -75,8 +75,17 @@ fn failed_replacement_restores_existing_file() {
     assert!(fs::create_dir_all(&directory).is_ok());
     let target = directory.join("data.bitcode.zst");
     assert!(fs::write(&target, b"usable").is_ok());
-    assert!(replace(&target, &directory.join("missing.tmp")).is_err());
+    let mut wrong = fixture();
+    wrong.app_id += 1;
+    assert!(write_dataset(&target, &wrong, true).is_err());
     assert_eq!(fs::read(&target).ok(), Some(b"usable".to_vec()));
+    let names: Vec<_> = fs::read_dir(&directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert_eq!(names, ["data.bitcode.zst"]);
     let _ = fs::remove_dir_all(directory);
 }
 

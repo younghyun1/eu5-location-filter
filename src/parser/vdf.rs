@@ -1,5 +1,6 @@
 //! Minimal Valve Data Format parser used for Steam metadata.
 
+use super::{MAX_NESTING, nesting_message};
 use crate::AppError;
 
 /// One VDF key/value pair.
@@ -21,10 +22,12 @@ pub enum VdfValue {
 }
 
 /// Parses the quoted subset emitted by Steam's VDF files.
+///
+/// Objects nested deeper than `MAX_NESTING` are a parse error.
 pub fn parse_vdf(source_name: &str, input: &[u8]) -> Result<Vec<VdfEntry>, AppError> {
     let tokens = tokenize(source_name, input)?;
     let mut position = 0;
-    let result = parse_entries(source_name, &tokens, &mut position, false)?;
+    let result = parse_entries(source_name, &tokens, &mut position, 0)?;
     if position != tokens.len() {
         return Err(AppError::parse(
             source_name,
@@ -42,12 +45,16 @@ enum Token {
     RightBrace,
 }
 
+/// Parses entries up to the end of the input (`depth` zero) or of the object at `depth`
+/// levels of nesting. Each object is one level of recursion, so the depth limit bounds the
+/// stack.
 fn parse_entries(
     source_name: &str,
     tokens: &[Token],
     position: &mut usize,
-    in_object: bool,
+    depth: usize,
 ) -> Result<Vec<VdfEntry>, AppError> {
+    let in_object = depth > 0;
     let mut entries = Vec::new();
     loop {
         let Some(token) = tokens.get(*position) else {
@@ -85,8 +92,11 @@ fn parse_entries(
                 VdfValue::Atom(value.clone())
             }
             Token::LeftBrace => {
+                if depth >= MAX_NESTING {
+                    return Err(AppError::parse(source_name, *position, nesting_message()));
+                }
                 *position += 1;
-                VdfValue::Object(parse_entries(source_name, tokens, position, true)?)
+                VdfValue::Object(parse_entries(source_name, tokens, position, depth + 1)?)
             }
             Token::RightBrace => {
                 return Err(AppError::parse(source_name, *position, "invalid VDF value"));
@@ -171,6 +181,25 @@ fn read_bare(source_name: &str, input: &[u8], offset: &mut usize) -> Result<Stri
 #[cfg(test)]
 mod tests {
     use super::{VdfValue, parse_vdf};
+    use crate::AppError;
+    use crate::parser::MAX_NESTING;
+
+    fn nested(levels: usize) -> String {
+        format!("{}{}", "\"a\"{".repeat(levels), "}".repeat(levels))
+    }
+
+    #[test]
+    fn nesting_is_bounded_instead_of_overflowing_the_stack() {
+        assert!(parse_vdf("test", nested(MAX_NESTING).as_bytes()).is_ok());
+        let one_too_deep = parse_vdf("test", nested(MAX_NESTING + 1).as_bytes());
+        assert!(matches!(one_too_deep, Err(AppError::Parse { .. })));
+        // Four bytes per level: this fits the metadata size limit and used to exhaust the stack.
+        let hostile = "\"a\"{".repeat(100_000);
+        let rejected = parse_vdf("test", hostile.as_bytes());
+        assert!(
+            matches!(rejected, Err(AppError::Parse { message, .. }) if message.contains("nesting"))
+        );
+    }
 
     #[test]
     fn parses_nested_steam_data() {

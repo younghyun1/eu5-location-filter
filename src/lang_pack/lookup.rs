@@ -1,6 +1,7 @@
 //! Display-text lookup with English fallback, for the table, detail pane, and checklists.
 
-use super::{GameLanguage, PackStringId, StoredLanguagePack, StoredLanguageSection};
+use super::{GameLanguage, PackStringId, StoredLanguagePack};
+use crate::filter::{ActiveSection, OrderRanks};
 use crate::model::{Dataset, LocationId, SymbolId};
 
 /// A pack checked against one dataset; only [`validate_pack`](super::validate_pack) builds it.
@@ -11,6 +12,11 @@ pub struct ValidatedLanguagePack {
     /// Dense symbol-to-label table sized by the dataset dictionary, built once at validation so
     /// a table cell lookup is one index instead of a search.
     pub(super) label_by_symbol: Vec<Option<PackStringId>>,
+    /// Search text per location ID, built from the pack's names at validation. It is not part
+    /// of the payload, so writing `stored` back never duplicates it.
+    pub(super) searchable: Vec<String>,
+    /// Ranks of the payload's orders in the same positions, derived at validation.
+    pub(super) ranks: Vec<OrderRanks>,
 }
 
 impl ValidatedLanguagePack {
@@ -26,10 +32,15 @@ impl ValidatedLanguagePack {
         &self.stored
     }
 
-    /// Search and sort data the filter engine uses while this pack is active.
+    /// Search and sort data the filter engine reads while this pack is active.
     #[must_use]
-    pub const fn section(&self) -> &StoredLanguageSection {
-        &self.stored.section
+    pub(crate) fn section(&self) -> ActiveSection<'_> {
+        ActiveSection {
+            searchable: &self.searchable,
+            trigrams: &self.stored.section.trigrams,
+            orders: &self.stored.section.orders,
+            ranks: &self.ranks,
+        }
     }
 
     /// Localized name, or `None` when the English name applies.
@@ -99,7 +110,7 @@ impl<'a> Labels<'a> {
     }
 }
 
-/// Dense display text used to build a [`StoredLanguageSection`] offline.
+/// Dense display text that search strings and label orders are built from.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ResolvedText<'a> {
     /// Display name per location ID.

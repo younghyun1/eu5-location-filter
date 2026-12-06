@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::lang_pack::{
     GameLanguage, PACK_FORMAT_VERSION, PackLabel, PackStringId, StoredLanguagePack,
-    StoredLanguageSection, dictionary_digest, resolve_text,
+    StoredPackSection, dictionary_digest, resolve_text,
 };
 use crate::model::{
     Dataset, EU5_APP_ID, FORMAT_VERSION, Hierarchy, LocationId, LocationKind, LocationRecord,
@@ -156,16 +156,16 @@ pub(crate) fn pack_with(
         location_names,
         labels,
         diagnostics: Vec::new(),
-        section: StoredLanguageSection::default(),
+        section: StoredPackSection::default(),
     };
     pack.section = section_for(dataset, &pack);
     pack
 }
 
 /// Recomputes a pack's section from its own text, as the importer does.
-pub(crate) fn section_for(dataset: &Dataset, pack: &StoredLanguagePack) -> StoredLanguageSection {
+pub(crate) fn section_for(dataset: &Dataset, pack: &StoredLanguagePack) -> StoredPackSection {
     let text = resolve_text(dataset, Some(pack));
-    super::build_language_section(dataset, &text)
+    super::build_pack_section(dataset, &text)
 }
 
 /// Gives `symbol` an English label by appending it to the dictionary, as an import does.

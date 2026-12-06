@@ -227,12 +227,21 @@ fn bitmap_padding_and_sparse_dense_postings_are_equivalent() {
 }
 
 #[test]
-fn rejects_corrupt_ranks_postings_and_numeric_indexes() {
+fn rejects_corrupt_orders_postings_and_numeric_indexes() {
     let dataset = varied_fixture();
     let stored = FilterEngine::build_stored_index(&dataset);
     let mut corrupt = stored.clone();
     if let Some(order) = corrupt.orders.first_mut() {
-        order.ascending_ranks.reverse();
+        order.ascending.pop();
+    }
+    assert!(corrupt.validate(&dataset).is_err());
+    let mut corrupt = stored.clone();
+    if let Some(first) = corrupt
+        .orders
+        .first_mut()
+        .and_then(|order| order.descending.first_mut())
+    {
+        *first = LocationId(999);
     }
     assert!(corrupt.validate(&dataset).is_err());
     let mut corrupt = stored.clone();
@@ -254,8 +263,13 @@ fn rejects_corrupt_ranks_postings_and_numeric_indexes() {
     }
     assert!(corrupt.validate(&dataset).is_err());
     let mut corrupt = stored.clone();
-    if let Some(order) = corrupt.english.orders.last_mut() {
-        order.descending.swap(0, 1);
+    if let Some([first, second, ..]) = corrupt
+        .english
+        .orders
+        .last_mut()
+        .map(|order| order.descending.as_mut_slice())
+    {
+        *first = *second;
     }
     assert!(corrupt.validate(&dataset).is_err());
     let mut corrupt = stored.clone();
