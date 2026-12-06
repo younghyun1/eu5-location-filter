@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use crate::AppError;
 use crate::lang_pack::{
-    self, GameLanguage, LABEL_SORT_FIELDS, Labels, ResolvedText, StoredLanguageSection,
-    StoredPackSection, ValidatedLanguagePack,
+    self, GameLanguage, LABEL_SORT_FIELDS, Labels, ResolvedText, StoredLanguagePack,
+    StoredLanguageSection, StoredPackSection, ValidatedLanguagePack,
 };
 use crate::model::{Dataset, LocationId};
 
@@ -155,6 +155,18 @@ impl FilterEngine {
     #[must_use]
     pub fn labels(&self) -> Labels<'_> {
         Labels::new(self.dataset.as_ref(), self.pack.as_ref())
+    }
+
+    /// Validates a decoded pack against this engine's dataset, pairing it by the dictionary
+    /// digest kept from when the engine was restored. The browser validates fetched packs
+    /// here, inside update on the page's only thread, where hashing the whole dictionary
+    /// again for every pack would lengthen the pause.
+    pub fn validate_language_pack(
+        &self,
+        stored: StoredLanguagePack,
+        expected: GameLanguage,
+    ) -> Result<ValidatedLanguagePack, AppError> {
+        lang_pack::validate_paired(stored, &self.dataset, expected, self.dictionary_digest)
     }
 
     /// Replaces any installed pack after a constant-time pairing re-check.

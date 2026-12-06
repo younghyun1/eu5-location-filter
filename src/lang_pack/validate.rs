@@ -27,12 +27,25 @@ pub fn validate_pack(
     dataset: &Dataset,
     expected: GameLanguage,
 ) -> Result<ValidatedLanguagePack, AppError> {
+    let digest = dictionary_digest(&dataset.stored.dictionary);
+    validate_paired(stored, dataset, expected, digest)
+}
+
+/// [`validate_pack`] for a caller that already holds `dictionary_digest` of the dataset's
+/// dictionary, so the dictionary is not hashed again for every pack. The engine keeps that
+/// value from when it was restored. A digest of other content only makes a matching pack fail
+/// its pairing check; it cannot make a mismatched pack pass.
+pub(crate) fn validate_paired(
+    stored: StoredLanguagePack,
+    dataset: &Dataset,
+    expected: GameLanguage,
+    digest: u64,
+) -> Result<ValidatedLanguagePack, AppError> {
     if stored.format_version != PACK_FORMAT_VERSION || stored.app_id != EU5_APP_ID {
         return Err(AppError::InvalidData(
             "language pack schema or application ID is unsupported".to_owned(),
         ));
     }
-    let digest = dictionary_digest(&dataset.stored.dictionary);
     check_pairing(&stored, dataset, expected, digest)?;
     check_strings(&stored)?;
     check_references(&stored)?;

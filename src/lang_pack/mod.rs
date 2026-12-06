@@ -45,3 +45,4 @@ pub use schema::{
     StoredLanguageSection, StoredOrder, StoredPackSection, TrigramPosting,
 };
 pub use validate::validate_pack;
+pub(crate) use validate::validate_paired;
