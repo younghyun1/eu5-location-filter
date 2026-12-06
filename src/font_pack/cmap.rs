@@ -2,57 +2,185 @@
 
 use std::collections::BTreeSet;
 
+use fontcull_read_fonts::tables::cmap::{CmapIterLimits, CmapSubtable, EncodingRecord, PlatformId};
+use fontcull_read_fonts::tables::name::{NameId, NameRecord};
+use fontcull_read_fonts::{FontRef, ReadError, TableProvider};
+
 use crate::AppError;
+
+/// Windows encoding of a `cmap` subtable that covers the Unicode Basic Multilingual Plane.
+const WINDOWS_UNICODE_BMP: u16 = 1;
+
+/// Windows encoding of a `cmap` subtable that covers the whole Unicode repertoire.
+const WINDOWS_UNICODE_FULL: u16 = 10;
+
+/// How the encoding of a `cmap` subtable relates to Unicode, before its format is read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Encoding {
+    /// Unicode in every format.
+    Unicode,
+    /// Unicode only in the 32-bit formats 12 and 13, which this encoding is defined for.
+    UnicodeIfWide,
+    /// A legacy character set, never read.
+    Other,
+}
+
+fn encoding(record: &EncodingRecord) -> Encoding {
+    match record.platform_id() {
+        PlatformId::Unicode => Encoding::Unicode,
+        PlatformId::Windows => match record.encoding_id() {
+            WINDOWS_UNICODE_BMP => Encoding::Unicode,
+            WINDOWS_UNICODE_FULL => Encoding::UnicodeIfWide,
+            _ => Encoding::Other,
+        },
+        PlatformId::Macintosh | PlatformId::ISO | PlatformId::Custom | PlatformId::Unknown => {
+            Encoding::Other
+        }
+    }
+}
 
 /// Returns every Unicode codepoint the font maps to a real glyph.
 ///
-/// All Unicode `cmap` subtables are merged. A mapping to glyph 0 is the missing-glyph box, so it
-/// does not count as coverage. `label` names the font in errors.
+/// All Unicode `cmap` subtables are merged, so a codepoint counts when any of them maps it. A
+/// real glyph is neither glyph 0, the missing-glyph box, nor a glyph past the count in `maxp`,
+/// which would draw nothing. Format 14 subtables only choose variants of codepoints that another
+/// subtable maps, so they add nothing. A Unicode subtable that cannot be read is an error rather
+/// than silently missing coverage. `label` names the font in errors.
 pub(super) fn font_codepoints(data: &[u8], label: &str) -> Result<BTreeSet<u32>, AppError> {
-    let face = ttf_parser::Face::parse(data, 0)
-        .map_err(|error| AppError::parse(label, 0, format!("unreadable font: {error}")))?;
-    let Some(cmap) = face.tables().cmap.as_ref() else {
-        return Err(AppError::parse(label, 0, "font has no cmap table"));
+    let font = match FontRef::from_index(data, 0) {
+        Ok(font) => font,
+        Err(error) => {
+            return Err(malformed(label, format!("unreadable font: {error}")));
+        }
+    };
+    let glyph_count = match font.maxp() {
+        Ok(maxp) => u32::from(maxp.num_glyphs()),
+        Err(ReadError::TableIsMissing(_)) => {
+            return Err(malformed(label, "font has no maxp table"));
+        }
+        Err(error) => {
+            return Err(malformed(label, format!("unreadable maxp table: {error}")));
+        }
+    };
+    let cmap = match font.cmap() {
+        Ok(cmap) => cmap,
+        Err(ReadError::TableIsMissing(_)) => {
+            return Err(malformed(label, "font has no cmap table"));
+        }
+        Err(error) => {
+            return Err(malformed(label, format!("unreadable cmap table: {error}")));
+        }
+    };
+    // The limits end a format 12 group at the last glyph and any format 12 or 13 group at the
+    // last Unicode scalar value, so a malformed group cannot walk billions of codepoints.
+    let limits = CmapIterLimits {
+        max_char: u32::from(char::MAX),
+        glyph_count,
     };
     let mut found = BTreeSet::new();
-    for subtable in cmap.subtables {
-        if !subtable.is_unicode() {
+    for (index, record) in cmap.encoding_records().iter().enumerate() {
+        let wanted = encoding(record);
+        if wanted == Encoding::Other {
             continue;
         }
-        subtable.codepoints(|code| {
-            if subtable.glyph_index(code).is_some_and(|glyph| glyph.0 != 0) {
-                found.insert(code);
+        let subtable = match record.subtable(cmap.offset_data()) {
+            Ok(subtable) => subtable,
+            Err(error) => {
+                return Err(malformed(
+                    label,
+                    format!("unreadable cmap subtable {index}: {error}"),
+                ));
             }
-        });
+        };
+        let wide = matches!(
+            subtable,
+            CmapSubtable::Format12(_) | CmapSubtable::Format13(_)
+        );
+        if wanted == Encoding::UnicodeIfWide && !wide {
+            continue;
+        }
+        match &subtable {
+            // The array index is the character code; the read-fonts iterator skips this format.
+            CmapSubtable::Format0(table) => {
+                for (code, glyph) in (0_u32..).zip(table.glyph_id_array()) {
+                    if is_real_glyph(u32::from(*glyph), glyph_count) {
+                        found.insert(code);
+                    }
+                }
+            }
+            CmapSubtable::Format4(_)
+            | CmapSubtable::Format6(_)
+            | CmapSubtable::Format10(_)
+            | CmapSubtable::Format12(_)
+            | CmapSubtable::Format13(_) => {
+                for (code, glyph) in subtable.iter_with_limits(limits) {
+                    if is_real_glyph(glyph.to_u32(), glyph_count) {
+                        found.insert(code);
+                    }
+                }
+            }
+            CmapSubtable::Format14(_) => {}
+            // Format 2 serves legacy multi-byte character sets and format 8 mixed 16- and 32-bit
+            // codes; neither has a mapping in read-fonts, so the coverage of a font that uses one
+            // for Unicode is refused rather than undercounted.
+            CmapSubtable::Format2(_) | CmapSubtable::Format8(_) => {
+                return Err(malformed(
+                    label,
+                    format!(
+                        "cmap subtable {index} uses format {}, which cannot be read",
+                        subtable.format()
+                    ),
+                ));
+            }
+        }
     }
     Ok(found)
 }
 
-/// Returns the version string (`name` ID 5) of a font, or `None` when it has no readable one.
-pub(super) fn font_version(data: &[u8]) -> Option<String> {
-    let face = ttf_parser::Face::parse(data, 0).ok()?;
-    face.names()
-        .into_iter()
-        .filter(|name| name.name_id == ttf_parser::name_id::VERSION)
-        .find_map(|name| name.to_string())
+/// A parse error at the start of the font named `label`.
+fn malformed(label: &str, message: impl Into<String>) -> AppError {
+    AppError::parse(label, 0, message)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{font_codepoints, font_version};
-    use crate::AppError;
+fn is_real_glyph(glyph: u32, glyph_count: u32) -> bool {
+    glyph != 0 && glyph < glyph_count
+}
 
-    #[test]
-    fn garbage_is_rejected_with_the_label() {
-        assert!(matches!(
-            font_codepoints(b"not a font", "bad.ttf"),
-            Err(AppError::Parse { source_name, .. }) if source_name == "bad.ttf"
-        ));
-        assert!(font_codepoints(&[], "empty.ttf").is_err());
-    }
+/// Returns the version string (`name` ID 5) of a font, or `None` when it has no readable one.
+///
+/// Records in a Unicode encoding (the Unicode and Windows platforms) are read in table order and
+/// the first that is well-formed UTF-16 wins. A record with an unpaired surrogate or an odd byte
+/// length is skipped, so a damaged string is never recorded with replacement characters. Legacy
+/// Macintosh records are ignored; current fonts repeat them in Windows records.
+pub(super) fn font_version(data: &[u8]) -> Option<String> {
+    let font = match FontRef::from_index(data, 0) {
+        Ok(font) => font,
+        Err(_) => return None,
+    };
+    let name = match font.name() {
+        Ok(name) => name,
+        Err(_) => return None,
+    };
+    let strings = name.string_data();
+    name.name_record()
+        .iter()
+        .filter(|record| record.name_id() == NameId::VERSION_STRING && record.is_unicode())
+        .find_map(|record| utf16_string(strings.as_bytes(), record))
+}
 
-    #[test]
-    fn garbage_has_no_version() {
-        assert_eq!(font_version(b"not a font"), None);
+/// Decodes one name record's big-endian UTF-16 string, or `None` when it is out of bounds or
+/// malformed.
+fn utf16_string(strings: &[u8], record: &NameRecord) -> Option<String> {
+    let start = match usize::try_from(record.string_offset().to_u32()) {
+        Ok(start) => start,
+        Err(_) => return None,
+    };
+    let end = start.checked_add(usize::from(record.length()))?;
+    let (units, rest) = strings.get(start..end)?.as_chunks::<2>();
+    if !rest.is_empty() {
+        return None;
     }
+    let decoded: Result<String, _> =
+        char::decode_utf16(units.iter().map(|unit| u16::from_be_bytes(*unit))).collect();
+    decoded.ok()
 }

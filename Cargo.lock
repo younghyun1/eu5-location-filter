@@ -745,7 +745,6 @@ dependencies = [
  "png",
  "ruzstd",
  "thiserror 2.0.21",
- "ttf-parser",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

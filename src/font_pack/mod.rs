@@ -9,6 +9,10 @@
 //! documented in `assets/fonts/README.md`.
 
 mod cmap;
+#[cfg(test)]
+mod cmap_committed_tests;
+#[cfg(test)]
+mod cmap_tests;
 mod codepoints;
 mod coverage;
 mod manifest;
