@@ -5,7 +5,7 @@ use iced::Task;
 use super::focus::{self, focus_target, next_region, surface_open};
 use super::surfaces::close_topmost;
 use crate::app::message::{KeyCommand, Message};
-use crate::app::state::{App, FocusRegion, Phase, Surface};
+use crate::app::state::{App, FocusRegion, Surface};
 
 /// Tab and Shift+Tab return `focus_next` or `focus_previous` (wrapping inside an open surface),
 /// Ctrl+F focuses and selects the search, F6 cycles regions, Escape closes the topmost surface
@@ -24,7 +24,7 @@ pub(super) fn key(app: &mut App, command: KeyCommand) -> Task<Message> {
 /// Ctrl+F. Ignored while the search is covered (loading or error veil, About dialog, drawer);
 /// a non-modal menu closes first, because focus is leaving it.
 fn focus_search(app: &mut App) -> Task<Message> {
-    let covered = !matches!(app.phase, Phase::Ready)
+    let covered = !app.phase.is_ready()
         || app.overlay.surface == Some(Surface::About)
         || app.open_drawer().is_some();
     if covered {

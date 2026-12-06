@@ -13,7 +13,7 @@ use crate::model::LocationKind;
 
 /// Label of the first option of `facet` whose text contains `needle`.
 fn option_label(harness: &Harness, facet: FacetId, needle: &str) -> Result<String, AppError> {
-    let Some(data) = harness.app.data.as_ref() else {
+    let Some(data) = harness.app.data() else {
         return Err(AppError::InvalidData("no dataset is installed".to_owned()));
     };
     let list = data.options.get(facet);

@@ -10,7 +10,7 @@ use iced::widget::{Id, operation};
 use crate::app::ids;
 use crate::app::layout::LayoutMode;
 use crate::app::message::Message;
-use crate::app::state::{App, FocusRegion, Phase};
+use crate::app::state::{App, FocusRegion};
 
 /// Regions in F6 order.
 pub(super) const REGIONS: [FocusRegion; 4] = [
@@ -33,7 +33,7 @@ pub(super) enum Target {
 /// Container keyboard focus is held in, if any. The loading or error veil covers the whole
 /// window, so its card holds focus first; otherwise an open menu, dialog or drawer does.
 fn focus_scope(app: &App) -> Option<Id> {
-    if !matches!(app.phase, Phase::Ready) {
+    if !app.phase.is_ready() {
         Some(ids::VEIL)
     } else if app.overlay.surface.is_some() || app.open_drawer().is_some() {
         Some(ids::OPEN_SURFACE)

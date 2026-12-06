@@ -52,7 +52,7 @@ pub(super) fn body<'a>(
 /// The result grid over `DataState::results`, or an empty element before data loads.
 #[must_use]
 pub(super) fn grid(app: &App, context: ViewContext) -> Element<'_, Message> {
-    let Some(data) = app.data.as_ref() else {
+    let Some(data) = app.data() else {
         return space().width(Length::Fill).height(Length::Fill).into();
     };
     let row_context = RowContext {
@@ -95,7 +95,7 @@ pub(super) fn grid(app: &App, context: ViewContext) -> Element<'_, Message> {
 pub(super) fn rail_model(app: &App) -> RailModel<'_> {
     RailModel {
         filters: &app.filters,
-        options: app.data.as_ref().map(|data| &data.options),
+        options: app.data().map(|data| &data.options),
         facets: &app.facets,
         fields: &app.fields,
     }
@@ -105,7 +105,7 @@ pub(super) fn rail_model(app: &App) -> RailModel<'_> {
 /// until a dataset is installed.
 fn header_status(app: &App) -> HeaderStatus {
     let active_filters = active_filter_count(&app.filters);
-    match app.data.as_ref() {
+    match app.data() {
         Some(data) => HeaderStatus {
             result_count: Some(data.results.len()),
             build_id: Some(data.dataset.stored.build_id),

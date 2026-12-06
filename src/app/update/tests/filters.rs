@@ -20,7 +20,7 @@ fn send(app: &mut crate::app::state::App, message: FilterMessage) {
 #[test]
 fn ready_app_starts_on_land_only() -> Result<(), AppError> {
     let app = app(Platform::Desktop)?;
-    let results = app.data.as_ref().map(|data| data.results.clone());
+    let results = app.data().map(|data| data.results.clone());
     assert_eq!(results, Some(vec![LAND]));
     assert!(app.filters.kinds.contains(&LocationKind::Land));
     Ok(())
@@ -222,7 +222,7 @@ fn the_last_visible_column_cannot_be_hidden() -> Result<(), AppError> {
 
 /// Revision of the current result set.
 fn revision(app: &crate::app::state::App) -> Option<u64> {
-    app.data.as_ref().map(|data| data.results_revision)
+    app.data().map(|data| data.results_revision)
 }
 
 #[test]

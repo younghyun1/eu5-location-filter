@@ -63,10 +63,8 @@ pub(super) fn search_anchor(app: &mut App, bounds: Rectangle) -> Task<Message> {
 /// Decodes and resolves the pending view state once data is ready, replacing the whole filter,
 /// sort and selection state and resetting the rail fields to match.
 pub(super) fn apply_pending_view_state(app: &mut App) -> Task<Message> {
-    if !matches!(app.phase, Phase::Ready) {
-        return Task::none();
-    }
-    let Some(data) = app.data.as_ref() else {
+    // Matching on the field keeps the borrow off `app.host`, which is taken from below.
+    let Phase::Ready(data) = &app.phase else {
         return Task::none();
     };
     let Some(text) = app.host.pending_view_state.take() else {
@@ -105,11 +103,10 @@ pub(super) fn report_view_state(app: &mut App) {
 /// before the host connects, before the dataset is ready, and while a received view state is
 /// still waiting to be applied, so a deep link is never overwritten by the default view.
 pub(super) fn canonical_view_state(app: &App) -> Option<String> {
-    let ready = matches!(app.phase, Phase::Ready);
-    if !app.host.connected || !ready || app.host.pending_view_state.is_some() {
+    if !app.host.connected || app.host.pending_view_state.is_some() {
         return None;
     }
-    let data = app.data.as_ref()?;
+    let data = app.data()?;
     let selected_key = app
         .selection
         .and_then(|id| data.dataset.location(id))
@@ -146,7 +143,7 @@ fn send_report(state: &str) {
 pub(super) fn search_overlay_bounds(app: &App) -> Option<Rectangle> {
     use crate::app::state::Surface;
 
-    let covered = !matches!(app.phase, Phase::Ready)
+    let covered = !app.phase.is_ready()
         || app.overlay.surface == Some(Surface::About)
         || app.panes.drawer.is_some();
     if covered {

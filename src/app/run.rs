@@ -91,11 +91,11 @@ pub(crate) fn run_web() -> Result<(), AppError> {
 }
 
 /// Desktop boot: dark amber palette, English until the user picks a language, and the first
-/// background load.
+/// background load, started at once so the window opens in the loading phase.
 #[cfg(feature = "desktop")]
 fn boot_desktop(launch: LaunchPaths) -> (App, Task<Message>) {
-    let app = App::new(Platform::Desktop, launch, Locale::EnUs, PALETTE_DARK);
-    let task = load::start(&app.launch, app.load_generation, false);
+    let mut app = App::new(Platform::Desktop, launch, Locale::EnUs, PALETTE_DARK);
+    let task = update::start_initial_load(&mut app);
     (app, task)
 }
 

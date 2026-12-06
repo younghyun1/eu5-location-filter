@@ -19,3 +19,5 @@ mod tests;
 pub(crate) use dispatch::update;
 #[cfg(all(feature = "web", target_family = "wasm"))]
 pub(crate) use host::apply_host_snapshot;
+#[cfg(feature = "desktop")]
+pub(crate) use load::start_initial as start_initial_load;

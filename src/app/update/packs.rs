@@ -11,7 +11,7 @@ use crate::app::handoff::Handoff;
 use crate::app::i18n::FontPack;
 use crate::app::load;
 use crate::app::message::Message;
-use crate::app::state::{App, Notice, PackFailure};
+use crate::app::state::{App, Notice, PackFailure, Phase};
 use crate::lang_pack::{GameLanguage, ValidatedLanguagePack};
 
 /// Requests the font pack and game language pack the current locale needs.
@@ -42,7 +42,7 @@ fn request_font(app: &mut App) -> Task<Message> {
 /// language is requested unless it is already active, loading, or failed permanently.
 fn request_language(app: &mut App) -> Task<Message> {
     let wanted = app.locale.game_language();
-    let (active, dataset) = match app.data.as_ref() {
+    let (active, dataset) = match app.data() {
         Some(data) => (data.engine.active_language(), Arc::clone(&data.dataset)),
         None => return Task::none(),
     };
@@ -78,7 +78,7 @@ pub(super) fn fetched(
     }
     match result {
         Ok(bytes) => {
-            let validated = match app.data.as_ref() {
+            let validated = match app.data() {
                 Some(data) => load::validate_pack_bytes(bytes.as_ref(), &data.dataset, language),
                 None => return Task::none(),
             };
@@ -143,15 +143,15 @@ fn accepts_result(app: &mut App, language: GameLanguage) -> bool {
     if app.packs.pending_language == Some(language) {
         app.packs.pending_language = None;
     }
-    let active = app.data.as_ref().map(|data| data.engine.active_language());
+    let active = app.data().map(|data| data.engine.active_language());
     language == app.locale.game_language() && active.is_some() && active != Some(language)
 }
 
 /// Installs a validated pack and rebuilds everything that shows game text.
 fn install(app: &mut App, language: GameLanguage, pack: ValidatedLanguagePack) {
-    let outcome = match app.data.as_mut() {
-        Some(data) => data.engine.install_language_pack(pack),
-        None => return,
+    let outcome = match &mut app.phase {
+        Phase::Ready(data) => data.engine.install_language_pack(pack),
+        Phase::AwaitingPaint | Phase::Loading(_) | Phase::Failed(_) => return,
     };
     match outcome {
         Ok(()) => {
@@ -187,10 +187,10 @@ pub(super) fn failure_kind(error: &AppError) -> PackFailure {
 
 /// Drops an installed pack so game text is English again.
 fn revert_to_english(app: &mut App) {
-    let dropped = app
-        .data
-        .as_mut()
-        .is_some_and(|data| data.engine.drop_language_pack().is_some());
+    let dropped = match &mut app.phase {
+        Phase::Ready(data) => data.engine.drop_language_pack().is_some(),
+        Phase::AwaitingPaint | Phase::Loading(_) | Phase::Failed(_) => false,
+    };
     if dropped {
         after_language_change(app);
     }

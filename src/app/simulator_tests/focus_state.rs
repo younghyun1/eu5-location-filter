@@ -28,8 +28,7 @@ fn select_sea(harness: &mut Harness) {
 fn first_option(harness: &Harness, facet: FacetId) -> Result<OptionValue, AppError> {
     let value = harness
         .app
-        .data
-        .as_ref()
+        .data()
         .and_then(|data| data.options.get(facet).value(0));
     match value {
         Some(value) => Ok(value),

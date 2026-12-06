@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::fixture::app;
+use super::fixture::{app, loading};
 use crate::AppError;
 use crate::app::context::Platform;
 use crate::app::i18n::Locale;
@@ -20,12 +20,7 @@ fn send(app: &mut App, message: Message) {
 
 /// Desktop application whose first load failed.
 fn failed() -> App {
-    let mut app = App::new(
-        Platform::Desktop,
-        LaunchPaths::default(),
-        Locale::EnUs,
-        PALETTE_DARK,
-    );
+    let mut app = loading(Platform::Desktop);
     let generation = app.load_generation;
     send(
         &mut app,
@@ -47,13 +42,14 @@ fn a_veil_holds_focus_like_an_open_surface() -> Result<(), AppError> {
     send(&mut failed, Message::Key(KeyCommand::PreviousRegion));
     assert_eq!(failed.focus.region, FocusRegion::Header);
 
-    let loading = App::new(
+    let waiting = App::new(
         Platform::Browser,
         LaunchPaths::default(),
         Locale::EnUs,
         PALETTE_DARK,
     );
-    assert!(surface_open(&loading));
+    assert!(surface_open(&waiting));
+    assert!(surface_open(&loading(Platform::Desktop)));
 
     let ready = app(Platform::Desktop)?;
     assert!(!surface_open(&ready));

@@ -1,21 +1,18 @@
-//! The application state, its loaded-data part and its constructors.
+//! The application state and its constructors.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use iced::Size;
 
-use super::{Appearance, FocusState, OverlayState, PackState, Phase, TextFields};
+use super::{Appearance, DataState, FocusState, OverlayState, PackState, Phase, TextFields};
 use crate::app::context::{Platform, ViewContext};
 use crate::app::i18n::Locale;
 use crate::app::layout::{self, Direction, Drawer, LayoutMode, PaneState};
 use crate::app::load::LoadedData;
 use crate::app::theme::Palette;
-use crate::app::view_model::{
-    Columns, FacetId, FacetOptions, FacetUi, LocationDetail, LocationKeys, SortState, build_detail,
-};
-use crate::filter::{FilterEngine, FilterSet};
-use crate::model::{Dataset, LocationId};
+use crate::app::view_model::{Columns, FacetId, FacetUi, LocationDetail, SortState};
+use crate::filter::FilterSet;
+use crate::model::LocationId;
 
 /// Desktop command-line paths, kept for retry and rebuild. Empty in the browser.
 #[derive(Clone, Debug, Default)]
@@ -30,23 +27,6 @@ pub(crate) struct LaunchPaths {
     pub(crate) index_file: Option<PathBuf>,
     /// Game directory for import and rebuild; `None` uses Steam discovery.
     pub(crate) game_dir: Option<PathBuf>,
-}
-
-/// Everything that exists only once a dataset is loaded.
-pub(crate) struct DataState {
-    /// Immutable dataset shared with the engine and background pack validation.
-    pub(crate) dataset: Arc<Dataset>,
-    /// Owned by value because installing a language pack takes `&mut self`.
-    pub(crate) engine: FilterEngine,
-    /// Current filtered and sorted result IDs; the only copy, borrowed by the grid.
-    pub(crate) results: Vec<LocationId>,
-    /// Changes whenever `results` is replaced (filter, search, sort, game language or dataset),
-    /// which tells the grid to leave its old scroll position.
-    pub(crate) results_revision: u64,
-    /// Checklist option lists with labels folded for the active game language.
-    pub(crate) options: FacetOptions,
-    /// Location key lookup for view-state selection, built once per dataset.
-    pub(crate) location_keys: LocationKeys,
 }
 
 /// Browser host connection and view-state reporting.
@@ -69,10 +49,8 @@ pub(crate) struct App {
     pub(crate) platform: Platform,
     /// Desktop command-line paths.
     pub(crate) launch: LaunchPaths,
-    /// Loading, failure or ready.
+    /// Dataset lifecycle; `Phase::Ready` holds the dataset, engine, results and option lists.
     pub(crate) phase: Phase,
-    /// Loaded dataset, engine, results and option lists.
-    pub(crate) data: Option<DataState>,
     /// Active filters; `filters.search` is also the header field value.
     pub(crate) filters: FilterSet,
     /// Active sort.
@@ -129,7 +107,6 @@ impl App {
             platform,
             launch,
             phase: Phase::AwaitingPaint,
-            data: None,
             filters: FilterSet::land_only(),
             sort: SortState::default(),
             selection: None,
@@ -171,57 +148,26 @@ impl App {
         app
     }
 
-    /// Installs a prepared dataset: builds option lists for the active language, location key
-    /// lookup and the first result set, and switches to `Phase::Ready`.
-    ///
-    /// Replacing an earlier dataset (after a rebuild) resets every filter, selection, field and
-    /// option query except the search text, because symbol and location IDs belong to the old
-    /// dictionary and would select unrelated values in the new one.
+    /// Installs a prepared dataset and makes the interface interactive. The first result set
+    /// uses the filters as they are, because a search typed into the host page's field can
+    /// arrive while the dataset is still loading. Nothing is selected yet, so there is no
+    /// selection or detail to carry over.
     pub(crate) fn install_data(&mut self, data: LoadedData) {
-        let LoadedData { dataset, engine } = data;
-        if self.data.is_some() {
-            self.reset_dataset_state();
-        }
-        let options = FacetOptions::build(engine.labels(), self.locale);
+        let state = DataState::new(data, self.locale, &self.filters, self.sort);
         for facet in &mut self.facets {
-            facet.refresh(options.get(facet.facet));
+            facet.refresh(state.options.get(facet.facet));
         }
-        let location_keys = LocationKeys::build(&dataset);
-        let results = engine.apply(&self.filters, self.sort.field, self.sort.ascending);
-        self.selection = FilterEngine::preserve_selection(self.selection, &results);
-        self.detail = match self.selection {
-            Some(id) => build_detail(engine.labels(), self.locale, id),
-            None => None,
-        };
-        // Continues from the replaced dataset's counter, so the grid sees a new result set.
-        let results_revision = match self.data.as_ref() {
-            Some(previous) => previous.results_revision.wrapping_add(1),
-            None => 0,
-        };
-        self.data = Some(DataState {
-            dataset,
-            engine,
-            results,
-            results_revision,
-            options,
-            location_keys,
-        });
-        // A pack requested for the previous engine can no longer be installed into this one.
-        self.packs.pending_language = None;
-        self.phase = Phase::Ready;
+        self.phase = Phase::Ready(Box::new(state));
     }
 
-    /// Clears the dataset-dependent parts of the interface state before a new dataset installs.
-    fn reset_dataset_state(&mut self) {
-        let search = std::mem::take(&mut self.filters.search);
-        self.filters = FilterSet::land_only();
-        self.filters.search = search;
-        self.selection = None;
-        self.detail = None;
-        self.fields.clear_rail();
-        for facet in &mut self.facets {
-            facet.query.clear();
-            facet.visible.clear();
+    /// Loaded data, present exactly while the phase is `Phase::Ready`. Update helpers that
+    /// change it while they read other fields match on `phase` instead, which keeps the borrow
+    /// on that one field.
+    #[must_use]
+    pub(crate) fn data(&self) -> Option<&DataState> {
+        match &self.phase {
+            Phase::Ready(data) => Some(data.as_ref()),
+            Phase::AwaitingPaint | Phase::Loading(_) | Phase::Failed(_) => None,
         }
     }
 

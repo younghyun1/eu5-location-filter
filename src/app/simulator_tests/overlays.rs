@@ -14,18 +14,29 @@ use crate::app::context::Platform;
 use crate::app::i18n::{Locale, Text, t};
 use crate::app::ids;
 use crate::app::message::{LoadMessage, Message, OverlayMessage};
-use crate::app::state::{App, LaunchPaths, Phase, Surface};
+use crate::app::state::{App, LaunchPaths, LoadProgress, Phase, Surface};
 use crate::app::theme::PALETTE_DARK;
 
-/// An application that has not loaded anything yet.
+/// An application in which no load has started, as the browser shows before its first frame.
 fn unloaded(platform: Platform) -> Harness {
     let app = App::new(platform, LaunchPaths::default(), Locale::EnUs, PALETTE_DARK);
     Harness::from_app(app, WIDE)
 }
 
+/// An application whose first load is running. The phase is set directly, because starting a
+/// load spawns the loader thread.
+fn loading(platform: Platform) -> Harness {
+    let mut harness = unloaded(platform);
+    harness.app.phase = Phase::Loading(LoadProgress {
+        stage: Text::LoadStarting,
+        fraction: 0.0,
+    });
+    harness
+}
+
 /// An application whose first load failed with `error`.
 fn failed(platform: Platform, error: AppError) -> Harness {
-    let mut harness = unloaded(platform);
+    let mut harness = loading(platform);
     let generation = harness.app.load_generation;
     harness.send(Message::Load(LoadMessage::Finished {
         generation,
@@ -132,10 +143,11 @@ fn keyboard_focus_is_scoped_to_the_card_over_the_veil() -> Result<(), AppError> 
     assert_eq!(veil_stops(&desktop)?, Some(3));
     let browser = failed(Platform::Browser, AppError::Fetch("status 503".to_owned()));
     assert_eq!(veil_stops(&browser)?, Some(0));
-    assert_eq!(veil_stops(&unloaded(Platform::Desktop))?, Some(0));
+    assert_eq!(veil_stops(&unloaded(Platform::Browser))?, Some(0));
+    assert_eq!(veil_stops(&loading(Platform::Desktop))?, Some(0));
 
     // Tab over a scope without controls focuses nothing, in or under the card.
-    let loading = unloaded(Platform::Desktop);
+    let loading = loading(Platform::Desktop);
     let mut kept = Kept::new()?;
     let _ = kept.operate(
         &loading.app,
@@ -149,8 +161,17 @@ fn keyboard_focus_is_scoped_to_the_card_over_the_veil() -> Result<(), AppError> 
 
 #[test]
 fn the_loading_card_follows_progress_and_blocks_the_interface() -> Result<(), AppError> {
-    let mut harness = unloaded(Platform::Desktop);
-    assert!(matches!(harness.app.phase, Phase::AwaitingPaint));
+    // The browser draws the same starting card while it waits for its first painted frame.
+    let waiting = unloaded(Platform::Browser);
+    assert!(matches!(waiting.app.phase, Phase::AwaitingPaint));
+    assert!(
+        waiting
+            .ui()
+            .find(t(Locale::EnUs, Text::LoadStarting))
+            .is_ok()
+    );
+
+    let mut harness = loading(Platform::Desktop);
     assert!(
         harness
             .ui()

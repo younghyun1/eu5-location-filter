@@ -76,7 +76,7 @@ pub(super) fn with_surfaces<'a>(
             Veil::Error,
             overlays::error_card(context, failure, &app.fields.install_path),
         )),
-        Phase::Ready => {}
+        Phase::Ready(_) => {}
     }
     Stack::with_children(layers)
         .width(Length::Fill)
@@ -140,7 +140,7 @@ fn about_layers<'a>(app: &'a App, context: ViewContext, open: bool) -> [Element<
     if !open {
         return [space().into(), space().into()];
     }
-    let build_id = app.data.as_ref().map(|data| data.dataset.stored.build_id);
+    let build_id = app.data().map(|data| data.dataset.stored.build_id);
     [
         overlays::scrim(context, 1.0, Message::Overlay(OverlayMessage::Close)),
         overlays::modal(
@@ -154,7 +154,7 @@ fn about_layers<'a>(app: &'a App, context: ViewContext, open: bool) -> [Element<
     ]
 }
 
-/// Progress shown before the first progress report arrives.
+/// Progress shown in the browser before its first painted frame starts the load.
 fn starting_progress() -> LoadProgress {
     LoadProgress {
         stage: Text::LoadStarting,

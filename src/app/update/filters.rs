@@ -4,7 +4,7 @@ use iced::Task;
 
 use super::fields::{parse_bound, parse_rgb, truncate_to};
 use crate::app::message::{FilterMessage, Message};
-use crate::app::state::App;
+use crate::app::state::{App, Phase};
 use crate::app::view_model::view_state::MAX_SEARCH_BYTES;
 use crate::app::view_model::{self, Bound, FacetId, FacetOptions, RangeField, build_detail};
 use crate::filter::{FilterEngine, FilterSet};
@@ -73,7 +73,8 @@ fn set_option_query(app: &mut App, facet: FacetId, mut query: String) {
         return;
     }
     group.query = query;
-    if let Some(data) = &app.data {
+    // Matched on the field: `group` still borrows `app.facets`.
+    if let Phase::Ready(data) = &app.phase {
         group.refresh(data.options.get(facet));
     }
 }
@@ -122,7 +123,7 @@ fn clear_all(app: &mut App) {
     app.fields.clear_rail();
     for group in &mut app.facets {
         group.query.clear();
-        if let Some(data) = &app.data {
+        if let Phase::Ready(data) = &app.phase {
             group.refresh(data.options.get(group.facet));
         }
     }
@@ -133,7 +134,8 @@ fn clear_all(app: &mut App) {
 /// set, so it moves the revision the grid watches: the grid then returns to its top, or to the
 /// selected row when that row is still in the results.
 pub(super) fn refresh_results(app: &mut App) {
-    let Some(data) = app.data.as_mut() else {
+    // Matched on the field, so the filters, sort and selection stay readable beside it.
+    let Phase::Ready(data) = &mut app.phase else {
         return;
     };
     data.results = data
@@ -149,7 +151,7 @@ pub(super) fn refresh_results(app: &mut App) {
 
 /// Rebuilds the detail pane content for the current selection, locale and language pack.
 pub(super) fn rebuild_detail(app: &mut App) {
-    app.detail = match (app.selection, app.data.as_ref()) {
+    app.detail = match (app.selection, app.data()) {
         (Some(id), Some(data)) => build_detail(data.engine.labels(), app.locale, id),
         _ => None,
     };
@@ -159,7 +161,7 @@ pub(super) fn rebuild_detail(app: &mut App) {
 /// language change or a locale change (static option labels come from the catalog).
 pub(super) fn rebuild_options(app: &mut App) {
     let locale = app.locale;
-    let Some(data) = app.data.as_mut() else {
+    let Phase::Ready(data) = &mut app.phase else {
         return;
     };
     data.options = FacetOptions::build(data.engine.labels(), locale);

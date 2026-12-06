@@ -9,7 +9,7 @@ use crate::app::ids;
 use crate::app::layout::{Drawer, LayoutMode};
 use crate::app::links;
 use crate::app::message::{Message, OverlayMessage};
-use crate::app::state::{App, Phase, Surface, drawer_animation};
+use crate::app::state::{App, Surface, drawer_animation};
 
 /// Opens and closes menus, dialogs and drawers (recording the opener for focus return),
 /// toggles licence texts, dismisses notices and opens links.
@@ -17,7 +17,7 @@ use crate::app::state::{App, Phase, Surface, drawer_animation};
 /// Nothing opens while the loading or error veil covers the window: every opener is beneath
 /// the veil, so a request to open can only come from a control that should not be reachable.
 pub(super) fn overlay(app: &mut App, message: OverlayMessage) -> Task<Message> {
-    let covered = !matches!(app.phase, Phase::Ready);
+    let covered = !app.phase.is_ready();
     match message {
         OverlayMessage::Open(_) | OverlayMessage::Toggle(_) | OverlayMessage::OpenDrawer(_)
             if covered =>

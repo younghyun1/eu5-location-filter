@@ -2,6 +2,7 @@
 
 mod app;
 mod appearance;
+mod data;
 mod fields;
 mod overlay;
 mod packs;
@@ -9,6 +10,7 @@ mod phase;
 
 pub(crate) use app::{App, LaunchPaths};
 pub(crate) use appearance::Appearance;
+pub(crate) use data::DataState;
 pub(crate) use fields::{FieldBuffer, TextFields};
 pub(crate) use overlay::{
     FocusRegion, FocusState, Notice, OverlayState, Surface, drawer_animation,

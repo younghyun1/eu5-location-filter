@@ -62,10 +62,7 @@ pub(super) fn column(app: &mut App, message: ColumnMessage) -> Task<Message> {
 
 /// Selects a location that is in the current results and rebuilds the detail when it changes.
 fn select(app: &mut App, id: LocationId) {
-    let present = app
-        .data
-        .as_ref()
-        .is_some_and(|data| data.results.contains(&id));
+    let present = app.data().is_some_and(|data| data.results.contains(&id));
     if !present || app.selection == Some(id) {
         return;
     }

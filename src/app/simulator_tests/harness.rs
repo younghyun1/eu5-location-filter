@@ -116,7 +116,7 @@ impl Harness {
 
     /// The current result identifiers, in grid order.
     pub(super) fn results(&self) -> Result<&[LocationId], AppError> {
-        match self.app.data.as_ref() {
+        match self.app.data() {
             Some(data) => Ok(data.results.as_slice()),
             None => Err(AppError::InvalidData("no dataset is installed".to_owned())),
         }

@@ -86,7 +86,7 @@ fn installs() -> Result<(), AppError> {
 
 /// Building every option list, which each locale and game-language change repeats.
 fn option_builds(app: &App) -> Result<(), AppError> {
-    let Some(data) = app.data.as_ref() else {
+    let Some(data) = app.data() else {
         return Err(missing_data());
     };
     let mut samples = Vec::with_capacity(SAMPLES);
@@ -143,7 +143,7 @@ fn pack_changes(app: &mut App) -> Result<(), AppError> {
     let mut installs = Vec::with_capacity(SLOW_SAMPLES);
     let mut leaves = Vec::with_capacity(SLOW_SAMPLES);
     for _ in 0..SLOW_SAMPLES {
-        let pack = match app.data.as_ref() {
+        let pack = match app.data() {
             Some(data) => validate_pack_bytes(bytes, &data.dataset, language)?,
             None => return Err(missing_data()),
         };
@@ -157,13 +157,13 @@ fn pack_changes(app: &mut App) -> Result<(), AppError> {
                 result: Ok(Handoff::new(pack)),
             }),
         ));
-        let active = app.data.as_ref().map(|data| data.engine.active_language());
+        let active = app.data().map(|data| data.engine.active_language());
         assert_eq!(active, Some(language));
         leaves.push(timed(
             app,
             Message::Settings(SettingsMessage::Locale(Locale::EnUs)),
         ));
-        let active = app.data.as_ref().map(|data| data.engine.active_language());
+        let active = app.data().map(|data| data.engine.active_language());
         assert_eq!(active, Some(GameLanguage::English));
     }
     summary("update(language pack validated), Korean", installs);
@@ -175,7 +175,7 @@ fn pack_changes(app: &mut App) -> Result<(), AppError> {
 /// host, against the median of a whole search update.
 fn reports(search: Duration) -> Result<(), AppError> {
     let mut app = real_app(Platform::Browser)?;
-    let provinces: Vec<_> = match app.data.as_ref() {
+    let provinces: Vec<_> = match app.data() {
         Some(data) => {
             let list = data.options.get(FacetId::Province);
             (0..SELECTED_PROVINCES)

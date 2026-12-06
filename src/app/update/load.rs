@@ -18,25 +18,15 @@ use crate::app::state::{App, LaunchPaths, LoadFailure, LoadProgress, Phase};
 /// the current locale. Pack failures set a notice and record the failure kind.
 pub(super) fn load(app: &mut App, message: LoadMessage) -> Task<Message> {
     match message {
-        LoadMessage::Painted => {
-            // The browser reports every frame until the phase changes, so only the first
-            // painted frame starts the decode.
-            if matches!(app.phase, Phase::AwaitingPaint) {
-                let launch = app.launch.clone();
-                begin(app, &launch, false)
-            } else {
-                Task::none()
-            }
-        }
+        LoadMessage::Painted => start_initial(app),
         LoadMessage::Progress {
             generation,
             stage,
             fraction,
         } => {
-            // Desktop boot starts generation 0 while still awaiting paint, so progress is
-            // accepted by generation and by any phase that is not settled yet.
-            let open = matches!(app.phase, Phase::AwaitingPaint | Phase::Loading(_));
-            if generation == app.load_generation && open {
+            // Progress belongs to the running load only: a report from an earlier generation,
+            // or one that arrives after the load ended, must not bring the loading card back.
+            if generation == app.load_generation && matches!(app.phase, Phase::Loading(_)) {
                 app.phase = Phase::Loading(LoadProgress {
                     stage,
                     fraction: clamp_fraction(fraction),
@@ -59,6 +49,17 @@ pub(super) fn load(app: &mut App, message: LoadMessage) -> Task<Message> {
         }
         LoadMessage::FontPackLoaded { pack, result } => packs::font_loaded(app, pack, result),
     }
+}
+
+/// Starts the first load. The desktop calls this at boot. The browser waits for its first
+/// painted frame, because its decode blocks the page's only thread, and it reports every frame
+/// until the phase changes, so only the first report starts a load.
+pub(crate) fn start_initial(app: &mut App) -> Task<Message> {
+    if !matches!(app.phase, Phase::AwaitingPaint) {
+        return Task::none();
+    }
+    let launch = app.launch.clone();
+    begin(app, &launch, false)
 }
 
 /// Starts a load with a new generation, so anything the previous load still reports is
@@ -90,13 +91,15 @@ fn restart(app: &mut App, force: bool) -> Task<Message> {
     begin(app, &launch, force)
 }
 
-/// Installs a finished load of the current generation or shows its failure.
+/// Ends the running load: installs its data or shows its failure. A result of another
+/// generation, or one that arrives when no load is running (the same message delivered a
+/// second time), is ignored.
 fn finished(
     app: &mut App,
     generation: u64,
     result: Result<Handoff<LoadedData>, Arc<AppError>>,
 ) -> Task<Message> {
-    if generation != app.load_generation {
+    if generation != app.load_generation || !matches!(app.phase, Phase::Loading(_)) {
         return Task::none();
     }
     match result {
@@ -107,13 +110,18 @@ fn finished(
                 let packs = packs::request_packs(app);
                 Task::batch([view, packs])
             }
-            // An earlier delivery of the same message already installed the data.
-            None => Task::none(),
+            // Only an install empties the slot, and an install also ends the load. An empty
+            // slot while a load is running means the data is gone, so the load is shown as
+            // failed instead of leaving the loading card up for good.
+            None => {
+                app.phase = Phase::Failed(LoadFailure {
+                    error: Arc::new(AppError::Worker),
+                });
+                Task::none()
+            }
         },
         Err(error) => {
-            if !matches!(app.phase, Phase::Ready) {
-                app.phase = Phase::Failed(LoadFailure { error });
-            }
+            app.phase = Phase::Failed(LoadFailure { error });
             Task::none()
         }
     }

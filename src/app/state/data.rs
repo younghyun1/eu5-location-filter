@@ -1,0 +1,52 @@
+//! The loaded dataset and everything derived from it.
+
+use std::sync::Arc;
+
+use crate::app::i18n::Locale;
+use crate::app::load::LoadedData;
+use crate::app::view_model::{FacetOptions, LocationKeys, SortState};
+use crate::filter::{FilterEngine, FilterSet};
+use crate::model::{Dataset, LocationId};
+
+/// Everything that exists only once a dataset is loaded. `Phase::Ready` owns it, so none of it
+/// can exist before its dataset or outlive it.
+pub(crate) struct DataState {
+    /// Immutable dataset shared with the engine and background pack validation.
+    pub(crate) dataset: Arc<Dataset>,
+    /// Owned by value because installing a language pack takes `&mut self`.
+    pub(crate) engine: FilterEngine,
+    /// Current filtered and sorted result IDs; the only copy, borrowed by the grid.
+    pub(crate) results: Vec<LocationId>,
+    /// Changes whenever `results` is replaced (filter, search, sort or game language), which
+    /// tells the grid to leave its old scroll position.
+    pub(crate) results_revision: u64,
+    /// Checklist option lists with labels folded for the active game language.
+    pub(crate) options: FacetOptions,
+    /// Location key lookup for view-state selection, built once per dataset.
+    pub(crate) location_keys: LocationKeys,
+}
+
+impl DataState {
+    /// Builds the option lists for `locale`, the location key lookup, and the first result set
+    /// for `filters` and `sort`.
+    #[must_use]
+    pub(crate) fn new(
+        data: LoadedData,
+        locale: Locale,
+        filters: &FilterSet,
+        sort: SortState,
+    ) -> Self {
+        let LoadedData { dataset, engine } = data;
+        let options = FacetOptions::build(engine.labels(), locale);
+        let location_keys = LocationKeys::build(&dataset);
+        let results = engine.apply(filters, sort.field, sort.ascending);
+        Self {
+            dataset,
+            engine,
+            results,
+            results_revision: 0,
+            options,
+            location_keys,
+        }
+    }
+}

@@ -4,9 +4,9 @@ use std::collections::HashMap;
 
 use crate::AppError;
 use crate::app::context::Platform;
-use crate::app::i18n::Locale;
+use crate::app::i18n::{Locale, Text};
 use crate::app::load::{LoadedData, prepare};
-use crate::app::state::App;
+use crate::app::state::{App, LaunchPaths, LoadProgress, Phase};
 use crate::app::theme::PALETTE_DARK;
 use crate::model::{
     Dataset, EU5_APP_ID, FORMAT_VERSION, Hierarchy, LocationId, LocationKind, LocationRecord,
@@ -105,6 +105,17 @@ pub(super) fn dataset() -> Dataset {
 /// Prepared dataset and engine.
 pub(super) fn loaded() -> Result<LoadedData, AppError> {
     prepare(dataset(), None)
+}
+
+/// Application whose first load is running, as desktop boot and the browser's first painted
+/// frame leave it. The phase is set directly, because starting a load spawns the loader thread.
+pub(super) fn loading(platform: Platform) -> App {
+    let mut app = App::new(platform, LaunchPaths::default(), Locale::EnUs, PALETTE_DARK);
+    app.phase = Phase::Loading(LoadProgress {
+        stage: Text::LoadStarting,
+        fraction: 0.0,
+    });
+    app
 }
 
 /// Ready application in the wide layout with English text.
