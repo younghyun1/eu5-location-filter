@@ -162,17 +162,12 @@ fn send_report(state: &str) {
     let _unsent = state;
 }
 
-/// Bounds for the host page's search field, or `None` when it must be hidden: before the
-/// dataset is ready (the loading or error veil covers the header), while the About dialog or
-/// a drawer with its scrim is shown, and before the slot has been laid out.
+/// Bounds for the host page's search field, or `None` when it must be hidden: while the search
+/// is covered (the same test Ctrl+F uses, so the key and the field always agree) and before
+/// the slot has been laid out.
 #[cfg(any(test, all(feature = "web", target_family = "wasm")))]
 pub(super) fn search_overlay_bounds(app: &App) -> Option<Rectangle> {
-    use crate::app::state::Surface;
-
-    let covered = !app.phase.is_ready()
-        || app.overlay.surface == Some(Surface::About)
-        || app.panes.drawer.is_some();
-    if covered {
+    if super::surfaces::search_covered(app) {
         None
     } else {
         app.host.search_anchor

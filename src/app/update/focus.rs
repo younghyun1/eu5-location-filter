@@ -35,7 +35,7 @@ pub(super) enum Target {
 fn focus_scope(app: &App) -> Option<Id> {
     if !app.phase.is_ready() {
         Some(ids::VEIL)
-    } else if app.overlay.surface.is_some() || app.open_drawer().is_some() {
+    } else if app.overlay.surface.is_some() || app.drawer_phase().open().is_some() {
         Some(ids::OPEN_SURFACE)
     } else {
         None

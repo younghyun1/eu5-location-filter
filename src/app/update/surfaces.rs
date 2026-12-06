@@ -1,5 +1,6 @@
 //! Menus, dialogs, drawers, notices and links, with the opener bookkeeping that returns
-//! keyboard focus when a surface closes.
+//! keyboard focus when a surface closes. The drawer transitions here are the only code that
+//! writes `PaneState::drawer` and the drawer animation.
 
 use iced::Task;
 use iced::time::Instant;
@@ -9,7 +10,7 @@ use crate::app::ids;
 use crate::app::layout::{Drawer, LayoutMode};
 use crate::app::links;
 use crate::app::message::{Message, OverlayMessage};
-use crate::app::state::{App, Surface, drawer_animation};
+use crate::app::state::{App, DrawerPhase, Surface, drawer_animation};
 
 /// Opens and closes menus, dialogs and drawers (recording the opener for focus return),
 /// toggles licence texts, dismisses notices and opens links.
@@ -88,7 +89,7 @@ fn close_surface(app: &mut App) -> Task<Message> {
 pub(super) fn close_topmost(app: &mut App) -> Task<Message> {
     if app.overlay.surface.is_some() {
         close_surface(app)
-    } else if app.open_drawer().is_some() {
+    } else if app.drawer_phase().open().is_some() {
         close_drawer(app)
     } else {
         Task::none()
@@ -115,27 +116,70 @@ pub(super) fn open_drawer(app: &mut App, drawer: Drawer) -> Task<Message> {
     Task::none()
 }
 
-/// Starts closing the drawer and focuses its opener. The drawer stays in `PaneState::drawer`
-/// until the slide ends, so the view can draw it sliding out; without motion it goes at once.
+/// Closes the drawer from its Close button, its scrim or Escape, and focuses its opener.
 fn close_drawer(app: &mut App) -> Task<Message> {
-    if app.panes.drawer.is_none() {
+    if app.drawer_phase() == DrawerPhase::Closed {
         return Task::none();
     }
+    begin_close(app);
+    return_focus(app)
+}
+
+/// Starts the slide out. The drawer stays in `PaneState::drawer` until the slide ends, so the
+/// view can draw it sliding out; without motion there is no slide and it goes at once.
+fn begin_close(app: &mut App) {
+    // The subscription reads `appearance.now` to decide whether frames are needed, so the
+    // clock moves to the start of the slide.
     let now = Instant::now();
     app.appearance.now = now;
     app.overlay.drawer_motion.go_mut(false, now);
     if app.appearance.reduced_motion || !app.overlay.drawer_motion.is_animating(now) {
-        app.panes.drawer = None;
+        finish_close(app);
     }
-    return_focus(app)
 }
 
-/// Removes the drawer without a slide, for a switch to the wide layout.
-pub(super) fn dismiss_drawer(app: &mut App) {
-    if app.panes.drawer.take().is_some() {
-        app.overlay.drawer_motion = drawer_animation(false, app.appearance.reduced_motion);
-        app.focus.return_to = None;
+/// Ends a close: the drawer is no longer drawn.
+fn finish_close(app: &mut App) {
+    app.panes.drawer = None;
+}
+
+/// Ends a close whose slide has run out; called with the time of every animation frame.
+pub(super) fn settle_drawer(app: &mut App, now: Instant) {
+    let closing = matches!(app.drawer_phase(), DrawerPhase::Closing(_));
+    if closing && !app.overlay.drawer_motion.is_animating(now) {
+        finish_close(app);
     }
+}
+
+/// Rebuilds the drawer animation for a new motion setting, because an animation's duration is
+/// fixed when it is built. An open drawer stays open; one caught sliding out is closed, since
+/// the rebuilt animation rests at its target.
+pub(super) fn retime_drawer(app: &mut App, reduced_motion: bool) {
+    let open = app.drawer_phase().open().is_some();
+    app.overlay.drawer_motion = drawer_animation(open, reduced_motion);
+    if !open {
+        finish_close(app);
+    }
+}
+
+/// Removes the drawer without a slide, for a switch to the wide layout, where the panes are
+/// docked. Its opener is not in the wide header, so no focus returns to it.
+pub(super) fn dismiss_drawer(app: &mut App) {
+    if app.drawer_phase() == DrawerPhase::Closed {
+        return;
+    }
+    app.overlay.drawer_motion = drawer_animation(false, app.appearance.reduced_motion);
+    finish_close(app);
+    app.focus.return_to = None;
+}
+
+/// Whether the header search cannot take input: the loading or error veil is up, the About
+/// dialog is open, or a drawer and its scrim are drawn over the header. That includes a drawer
+/// that is sliding out, during which the browser's search field is still hidden.
+pub(super) fn search_covered(app: &App) -> bool {
+    !app.phase.is_ready()
+        || app.overlay.surface == Some(Surface::About)
+        || app.drawer_phase() != DrawerPhase::Closed
 }
 
 /// Focuses the recorded opener, if any.

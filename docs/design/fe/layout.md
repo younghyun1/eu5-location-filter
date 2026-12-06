@@ -205,7 +205,7 @@ The narrow order is Filters, Details, About, search, Columns, grid; the drawers 
 
 | Keys | Where | Action |
 | --- | --- | --- |
-| Ctrl+F (Cmd+F on macOS) | anywhere | focus the search field and select its text |
+| Ctrl+F (Cmd+F on macOS) | anywhere | focus the search field and select its text; ignored while the search is covered by the loading or error veil, the About dialog, or a drawer, including the 160 ms a drawer takes to slide out |
 | F6, Shift+F6 | anywhere | move to the first control of the next or previous region: header, rail, results, detail |
 | Escape | anywhere | close the topmost menu, dialog or drawer and return focus to its opener; a focused text field also loses focus on the same press |
 | Tab, Shift+Tab | anywhere | next or previous control |

@@ -48,18 +48,18 @@ fn escape_closes_the_dialog_before_the_drawer_beneath_it() -> Result<(), AppErro
     harness.settle();
     harness.send(Message::Overlay(OverlayMessage::Open(Surface::About)));
     assert_eq!(harness.app.overlay.surface, Some(Surface::About));
-    assert_eq!(harness.app.open_drawer(), Some(Drawer::Filters));
+    assert_eq!(harness.app.drawer_phase().open(), Some(Drawer::Filters));
 
     key(&mut harness, KeyCommand::Escape);
     assert_eq!(harness.app.overlay.surface, None);
     assert_eq!(
-        harness.app.open_drawer(),
+        harness.app.drawer_phase().open(),
         Some(Drawer::Filters),
         "the drawer is still open"
     );
 
     key(&mut harness, KeyCommand::Escape);
-    assert_eq!(harness.app.open_drawer(), None);
+    assert_eq!(harness.app.drawer_phase().open(), None);
     Ok(())
 }
 
@@ -152,6 +152,6 @@ fn the_search_shortcut_is_ignored_while_a_drawer_covers_the_header() -> Result<(
         "a drawer holds focus too"
     );
     key(&mut harness, KeyCommand::FocusSearch);
-    assert_eq!(harness.app.open_drawer(), Some(Drawer::Details));
+    assert_eq!(harness.app.drawer_phase().open(), Some(Drawer::Details));
     Ok(())
 }

@@ -4,10 +4,12 @@ use std::path::PathBuf;
 
 use iced::Size;
 
-use super::{Appearance, DataState, FocusState, OverlayState, PackState, Phase, TextFields};
+use super::{
+    Appearance, DataState, DrawerPhase, FocusState, OverlayState, PackState, Phase, TextFields,
+};
 use crate::app::context::{Platform, ViewContext};
 use crate::app::i18n::Locale;
-use crate::app::layout::{self, Direction, Drawer, LayoutMode, PaneState};
+use crate::app::layout::{self, Direction, LayoutMode, PaneState};
 use crate::app::load::LoadedData;
 use crate::app::theme::Palette;
 use crate::app::view_model::{Columns, FacetId, FacetUi, LocationDetail, SortState};
@@ -173,14 +175,15 @@ impl App {
         }
     }
 
-    /// Drawer shown open this frame: set while `PaneState::drawer` names one and its animation
-    /// target is open. A closing drawer keeps `PaneState::drawer` until its slide ends, so the
-    /// view can still draw it, but no longer counts as open here.
+    /// Where the drawer is in its life. `PaneState::drawer` names the drawer the view draws and
+    /// the animation's target says whether it is opening or closing: a closing drawer stays in
+    /// `PaneState::drawer` until its slide ends, so the view can draw it sliding out.
     #[must_use]
-    pub(crate) fn open_drawer(&self) -> Option<Drawer> {
+    pub(crate) fn drawer_phase(&self) -> DrawerPhase {
         match self.panes.drawer {
-            Some(drawer) if self.overlay.drawer_motion.value() => Some(drawer),
-            _ => None,
+            None => DrawerPhase::Closed,
+            Some(drawer) if self.overlay.drawer_motion.value() => DrawerPhase::Open(drawer),
+            Some(drawer) => DrawerPhase::Closing(drawer),
         }
     }
 

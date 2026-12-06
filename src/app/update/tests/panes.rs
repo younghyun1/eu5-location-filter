@@ -55,11 +55,11 @@ fn drawers_open_only_in_the_narrow_layout_and_close_when_leaving_it() -> Result<
         &mut app,
         Message::Overlay(OverlayMessage::OpenDrawer(Drawer::Filters)),
     );
-    assert_eq!(app.open_drawer(), Some(Drawer::Filters));
+    assert_eq!(app.drawer_phase().open(), Some(Drawer::Filters));
     assert_eq!(app.focus.return_to, Some(ids::FILTERS_BUTTON));
     send(&mut app, Message::WindowResized(Size::new(1200.0, 800.0)));
     assert_eq!(app.panes.drawer, None);
-    assert_eq!(app.open_drawer(), None);
+    assert_eq!(app.drawer_phase().open(), None);
     Ok(())
 }
 
@@ -74,9 +74,9 @@ fn a_closing_drawer_stays_drawn_until_its_slide_ends() -> Result<(), AppError> {
     // Let the opening slide finish so closing starts from a settled drawer.
     let opened = app.appearance.now + Duration::from_secs(1);
     send(&mut app, Message::Frame(opened));
-    assert_eq!(app.open_drawer(), Some(Drawer::Details));
+    assert_eq!(app.drawer_phase().open(), Some(Drawer::Details));
     send(&mut app, Message::Key(KeyCommand::Escape));
-    assert_eq!(app.open_drawer(), None);
+    assert_eq!(app.drawer_phase().open(), None);
     assert_eq!(app.panes.drawer, Some(Drawer::Details));
     let closed = app.appearance.now + Duration::from_secs(1);
     send(&mut app, Message::Frame(closed));
@@ -105,9 +105,9 @@ fn a_tap_opens_the_detail_drawer_and_a_key_does_not() -> Result<(), AppError> {
     narrow(&mut app);
     let select = |source| Message::Grid(GridMessage::Select { id: LAND, source });
     send(&mut app, select(SelectionSource::Keyboard));
-    assert_eq!(app.open_drawer(), None);
+    assert_eq!(app.drawer_phase().open(), None);
     send(&mut app, select(SelectionSource::Pointer));
-    assert_eq!(app.open_drawer(), Some(Drawer::Details));
+    assert_eq!(app.drawer_phase().open(), Some(Drawer::Details));
     Ok(())
 }
 

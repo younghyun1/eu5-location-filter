@@ -4,6 +4,7 @@ use iced::Animation;
 use iced::animation::Easing;
 use iced::widget::Id;
 
+use crate::app::layout::Drawer;
 use crate::app::theme::drawer_duration;
 
 /// Menus and dialogs; at most one is open at a time.
@@ -50,6 +51,34 @@ impl Default for OverlayState {
             licenses_expanded: false,
             notice: None,
             drawer_motion: drawer_animation(false, false),
+        }
+    }
+}
+
+/// Where the narrow-layout drawer is in its life, read from `PaneState::drawer` and the drawer
+/// animation by `App::drawer_phase`.
+///
+/// Opening moves `Closed` (or a drawer caught sliding out) to `Open`. Closing moves `Open` to
+/// `Closing`, which becomes `Closed` when the slide ends, or at once with reduced motion. A
+/// switch to the wide layout moves either straight to `Closed`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum DrawerPhase {
+    /// No drawer is drawn.
+    Closed,
+    /// The drawer is open or sliding in: it holds keyboard focus and Escape closes it.
+    Open(Drawer),
+    /// The drawer is sliding out. It and its scrim are still drawn over the header, but it no
+    /// longer holds focus.
+    Closing(Drawer),
+}
+
+impl DrawerPhase {
+    /// The drawer when it is open, which is when it holds keyboard focus.
+    #[must_use]
+    pub(crate) const fn open(self) -> Option<Drawer> {
+        match self {
+            Self::Open(drawer) => Some(drawer),
+            Self::Closed | Self::Closing(_) => None,
         }
     }
 }

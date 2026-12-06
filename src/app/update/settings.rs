@@ -6,9 +6,10 @@ use iced::time::Instant;
 
 use super::filters::{rebuild_detail, rebuild_options};
 use super::packs::{GameText, request_packs};
+use super::surfaces::{retime_drawer, settle_drawer};
 use crate::app::i18n::Locale;
 use crate::app::message::{Message, SettingsMessage};
-use crate::app::state::{App, drawer_animation};
+use crate::app::state::App;
 use crate::app::theme::{Palette, PaletteFade};
 
 /// Desktop Language and Appearance choices.
@@ -91,11 +92,7 @@ pub(super) fn apply_reduced_motion(app: &mut App, reduced: bool) {
         return;
     }
     app.appearance.reduced_motion = reduced;
-    let open = app.overlay.drawer_motion.value();
-    app.overlay.drawer_motion = drawer_animation(open, reduced);
-    if !open {
-        app.panes.drawer = None;
-    }
+    retime_drawer(app, reduced);
     if reduced {
         let target = app.appearance.fade.target();
         app.appearance.fade = PaletteFade::settled(target);
@@ -104,15 +101,12 @@ pub(super) fn apply_reduced_motion(app: &mut App, reduced: bool) {
     }
 }
 
-/// Samples the fade and the drawer animation at `now` and rebuilds the iced theme when the
-/// palette changed.
+/// Samples the fade at `now`, rebuilding the iced theme when the palette changed, and ends a
+/// drawer close whose slide has run out.
 pub(super) fn frame(app: &mut App, now: Instant) -> Task<Message> {
     app.appearance.now = now;
     sample_palette(app, now);
-    let motion = &app.overlay.drawer_motion;
-    if app.panes.drawer.is_some() && !motion.value() && !motion.is_animating(now) {
-        app.panes.drawer = None;
-    }
+    settle_drawer(app, now);
     Task::none()
 }
 

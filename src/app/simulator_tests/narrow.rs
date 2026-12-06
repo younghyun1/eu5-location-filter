@@ -55,7 +55,7 @@ fn the_filter_drawer_stays_open_while_filtering_and_closes_on_the_scrim() -> Res
     })?;
     assert!(opened(&messages, Drawer::Filters), "{messages:?}");
     harness.settle();
-    assert_eq!(harness.app.open_drawer(), Some(Drawer::Filters));
+    assert_eq!(harness.app.drawer_phase().open(), Some(Drawer::Filters));
     assert!(
         has_id(&mut harness.ui(), ids::RAIL_CLEAR_ALL),
         "the drawer holds the rail"
@@ -69,7 +69,7 @@ fn the_filter_drawer_stays_open_while_filtering_and_closes_on_the_scrim() -> Res
     })?;
     assert_eq!(harness.results()?.len(), LAND_COUNT + SEA_COUNT);
     assert_eq!(
-        harness.app.open_drawer(),
+        harness.app.drawer_phase().open(),
         Some(Drawer::Filters),
         "filtering keeps the drawer"
     );
@@ -82,7 +82,7 @@ fn the_filter_drawer_stays_open_while_filtering_and_closes_on_the_scrim() -> Res
     })?;
     assert!(closed(&messages), "{messages:?}");
     harness.apply(messages);
-    assert_eq!(harness.app.open_drawer(), None);
+    assert_eq!(harness.app.drawer_phase().open(), None);
     harness.settle();
     assert_eq!(
         harness.app.panes.drawer, None,
@@ -102,7 +102,7 @@ fn tapping_a_row_opens_the_detail_drawer_and_its_close_button_closes_it() -> Res
     })?;
     assert_eq!(harness.app.selection, Some(LAND_BY_NAME[1]));
     harness.settle();
-    assert_eq!(harness.app.open_drawer(), Some(Drawer::Details));
+    assert_eq!(harness.app.drawer_phase().open(), Some(Drawer::Details));
     let mut ui = harness.ui();
     assert!(
         text_in(&mut ui, ids::DETAIL_SCROLL, "Brevik").is_ok(),
@@ -115,7 +115,7 @@ fn tapping_a_row_opens_the_detail_drawer_and_its_close_button_closes_it() -> Res
         Ok(())
     })?;
     assert!(closed(&messages), "{messages:?}");
-    assert_eq!(harness.app.open_drawer(), None);
+    assert_eq!(harness.app.drawer_phase().open(), None);
     Ok(())
 }
 
@@ -145,7 +145,7 @@ fn keyboard_selection_does_not_open_the_detail_drawer() -> Result<(), AppError> 
         source: SelectionSource::Keyboard,
     }));
     assert_eq!(harness.app.selection, Some(LAND_BY_NAME[1]));
-    assert_eq!(harness.app.open_drawer(), None);
+    assert_eq!(harness.app.drawer_phase().open(), None);
     Ok(())
 }
 
@@ -156,11 +156,11 @@ fn widening_the_window_closes_an_open_drawer() -> Result<(), AppError> {
         Drawer::Filters,
     )));
     harness.settle();
-    assert_eq!(harness.app.open_drawer(), Some(Drawer::Filters));
+    assert_eq!(harness.app.drawer_phase().open(), Some(Drawer::Filters));
 
     harness.send(Message::WindowResized(WIDE));
     assert_eq!(harness.app.layout_mode, LayoutMode::Wide);
-    assert_eq!(harness.app.open_drawer(), None);
+    assert_eq!(harness.app.drawer_phase().open(), None);
     assert_eq!(harness.app.panes.drawer, None);
     assert!(
         has_id(&mut harness.ui(), ids::RAIL_CLEAR_ALL),
@@ -175,7 +175,7 @@ fn a_drawer_request_in_the_wide_layout_is_ignored() -> Result<(), AppError> {
     harness.send(Message::Overlay(OverlayMessage::OpenDrawer(
         Drawer::Details,
     )));
-    assert_eq!(harness.app.open_drawer(), None);
+    assert_eq!(harness.app.drawer_phase().open(), None);
     assert_eq!(harness.app.panes.drawer, None);
     Ok(())
 }
