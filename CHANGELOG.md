@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Build the data core alone (`--no-default-features`) without warnings: the gold and silver check and `memchr` are compiled only with the interface.
 - Lower the dictionary text limit from 32 MiB to 16 MiB, the expanded limit of the location bundle that holds the dictionary, which always refused a larger dictionary first.
 - Move focus to a facet group's fold button when its clear button clears the group and disappears. Focus used to be lost, so Tab started again from the first control.
 - Forget a checklist's keyboard-active option when its option search replaces the rows. It used to be clamped to the new row count while the list returned to its top, so it could sit below the visible rows and Space toggled an option that was not on screen.

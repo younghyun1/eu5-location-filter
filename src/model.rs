@@ -12,7 +12,9 @@ mod raw_materials;
 
 pub use attributes::{PopulationAmount, RiverLevel, StaticPopulationCapacity};
 pub use interner::StringInterner;
-pub(crate) use raw_materials::{is_food_producing, is_gold_or_silver};
+pub(crate) use raw_materials::is_food_producing;
+#[cfg(any(feature = "desktop", all(feature = "web", target_family = "wasm")))]
+pub(crate) use raw_materials::is_gold_or_silver;
 
 /// Current on-disk schema version.
 pub const FORMAT_VERSION: u16 = 3;

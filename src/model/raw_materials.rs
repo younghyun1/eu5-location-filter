@@ -25,14 +25,16 @@ pub(crate) fn is_food_producing(key: &str) -> bool {
     )
 }
 
-/// Returns whether the row should use the precious-metal highlight.
+/// Returns whether the row should use the precious-metal highlight. Only the interface draws
+/// that highlight, so the data core alone (`--no-default-features`) leaves this out.
+#[cfg(any(feature = "desktop", all(feature = "web", target_family = "wasm")))]
 pub(crate) fn is_gold_or_silver(key: &str) -> bool {
     matches!(key, "goods_gold" | "silver")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_food_producing, is_gold_or_silver};
+    use super::is_food_producing;
 
     #[test]
     fn recognizes_every_vanilla_food_producing_raw_material() {
@@ -64,8 +66,11 @@ mod tests {
         }
     }
 
+    #[cfg(any(feature = "desktop", all(feature = "web", target_family = "wasm")))]
     #[test]
     fn recognizes_only_gold_and_silver_as_highlighted_metals() {
+        use super::is_gold_or_silver;
+
         assert!(is_gold_or_silver("goods_gold"));
         assert!(is_gold_or_silver("silver"));
         for key in [
