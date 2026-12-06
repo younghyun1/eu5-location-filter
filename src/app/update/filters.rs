@@ -164,7 +164,7 @@ pub(super) fn rebuild_options(app: &mut App) {
     let Phase::Ready(data) = &mut app.phase else {
         return;
     };
-    data.options = FacetOptions::build(data.engine.labels(), locale);
+    data.options = FacetOptions::build(data.engine.labels(), locale, &data.facet_symbols);
     for group in &mut app.facets {
         group.refresh(data.options.get(group.facet));
     }

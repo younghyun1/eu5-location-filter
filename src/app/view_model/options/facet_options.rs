@@ -2,10 +2,11 @@
 
 use super::list::{EMPTY, FacetOption, OptionList, OptionValue};
 use super::statics::{flags, kinds, tiers};
+use super::symbols::FacetSymbols;
 use crate::app::i18n::{Locale, Text, format, t};
 use crate::app::view_model::FacetId;
 use crate::lang_pack::Labels;
-use crate::model::{LocationRecord, SymbolId};
+use crate::model::SymbolId;
 
 /// Option lists for every facet. The two river bound facets share one tier list.
 #[derive(Clone, Debug, Default)]
@@ -17,13 +18,13 @@ pub(crate) struct FacetOptions {
 
 impl FacetOptions {
     /// Builds every list: static options from the catalog for `locale`, dataset options from
-    /// the symbols the records use, labelled through `labels` (`option.symbol_with_key` when the
-    /// label differs from the key, the plain label for raw materials, `option.no_value` first
-    /// where the facet has a missing option).
+    /// `symbols` (the symbols the records of the same dataset use), labelled through `labels`
+    /// (`option.symbol_with_key` when the label differs from the key, the plain label for raw
+    /// materials, `option.no_value` first where the facet has a missing option).
     #[must_use]
-    pub(crate) fn build(labels: Labels<'_>, locale: Locale) -> Self {
+    pub(crate) fn build(labels: Labels<'_>, locale: Locale, symbols: &FacetSymbols) -> Self {
         Self {
-            lists: FacetId::ALL.map(|facet| build_list(labels, locale, facet)),
+            lists: FacetId::ALL.map(|facet| build_list(labels, locale, facet, symbols.get(facet))),
         }
     }
 
@@ -39,7 +40,12 @@ impl FacetOptions {
 }
 
 /// One facet's list; the shared tier list lives in the `RiverLevelMin` slot only.
-fn build_list(labels: Labels<'_>, locale: Locale, facet: FacetId) -> OptionList {
+fn build_list(
+    labels: Labels<'_>,
+    locale: Locale,
+    facet: FacetId,
+    symbols: &[SymbolId],
+) -> OptionList {
     match facet {
         FacetId::Kind => kinds(locale),
         FacetId::Coastal => flags(locale, (Text::OptionYes, "yes"), (Text::OptionNo, "no")),
@@ -61,50 +67,23 @@ fn build_list(labels: Labels<'_>, locale: Locale, facet: FacetId) -> OptionList 
         | FacetId::Religion
         | FacetId::Culture
         | FacetId::RawMaterial
-        | FacetId::Modifier => symbol_list(labels, locale, facet),
+        | FacetId::Modifier => symbol_list(labels, locale, facet, symbols),
     }
 }
 
-/// Symbol a record contributes to a dataset facet; other facets contribute none.
-fn symbol_of(facet: FacetId, record: &LocationRecord) -> Option<SymbolId> {
-    match facet {
-        FacetId::Continent => Some(record.hierarchy.continent),
-        FacetId::Subcontinent => Some(record.hierarchy.subcontinent),
-        FacetId::Region => Some(record.hierarchy.region),
-        FacetId::Area => Some(record.hierarchy.area),
-        FacetId::Province => Some(record.hierarchy.province),
-        FacetId::Topography => Some(record.topography),
-        FacetId::Vegetation => record.vegetation,
-        FacetId::Climate => record.climate,
-        FacetId::Religion => record.religion,
-        FacetId::Culture => record.culture,
-        FacetId::RawMaterial => record.raw_material,
-        FacetId::Modifier => record.modifier,
-        FacetId::Kind
-        | FacetId::Coastal
-        | FacetId::RiverPresence
-        | FacetId::RiverLevelMin
-        | FacetId::RiverLevelMax
-        | FacetId::HarborPresence
-        | FacetId::MovementPresence => None,
-    }
-}
-
-/// Options from the symbols the records use, sorted by folded display text, with the missing
+/// Options for the symbols the records use, sorted by folded display text, with the missing
 /// value first where the facet has one.
-fn symbol_list(labels: Labels<'_>, locale: Locale, facet: FacetId) -> OptionList {
+fn symbol_list(
+    labels: Labels<'_>,
+    locale: Locale,
+    facet: FacetId,
+    symbols: &[SymbolId],
+) -> OptionList {
     let dataset = labels.dataset();
-    let mut symbols: Vec<SymbolId> = dataset
-        .stored
-        .locations
-        .iter()
-        .filter_map(|record| symbol_of(facet, record))
-        .collect();
-    symbols.sort_unstable();
-    symbols.dedup();
     let template = t(locale, Text::OptionSymbolWithKey);
     let mut entries: Vec<FacetOption> = symbols
-        .into_iter()
+        .iter()
+        .copied()
         .filter_map(|symbol| {
             let key = dataset.symbol(symbol)?;
             let label = labels.label(symbol).unwrap_or(key);

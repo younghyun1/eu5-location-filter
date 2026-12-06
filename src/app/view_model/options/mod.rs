@@ -8,6 +8,7 @@
 mod facet_options;
 mod list;
 mod statics;
+mod symbols;
 #[cfg(test)]
 pub(in crate::app::view_model) mod test_data;
 mod texts;
@@ -16,4 +17,5 @@ pub(crate) use facet_options::FacetOptions;
 #[cfg(test)]
 pub(crate) use list::FacetOption;
 pub(crate) use list::{OptionList, OptionValue};
+pub(crate) use symbols::FacetSymbols;
 pub(super) use texts::{kind_text, river_tier_text};

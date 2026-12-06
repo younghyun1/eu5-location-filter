@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::app::i18n::Locale;
-use crate::app::view_model::{FacetOptions, RowContext};
+use crate::app::view_model::{FacetOptions, FacetSymbols, RowContext};
 use crate::lang_pack::{GameLanguage, Labels, ValidatedLanguagePack, validate_pack};
 use crate::model::{
     Dataset, EU5_APP_ID, FORMAT_VERSION, Hierarchy, LocalizedValue, LocationId, LocationKind,
@@ -193,7 +193,19 @@ pub(crate) fn dataset() -> Dataset {
 
 /// English option lists of `dataset`.
 pub(in crate::app::view_model) fn english_options(dataset: &Dataset) -> FacetOptions {
-    FacetOptions::build(Labels::new(dataset, None), Locale::EnUs)
+    options_with(dataset, None)
+}
+
+/// Option lists of `dataset` with English catalog text and game text from `pack`.
+pub(in crate::app::view_model) fn options_with(
+    dataset: &Dataset,
+    pack: Option<&ValidatedLanguagePack>,
+) -> FacetOptions {
+    FacetOptions::build(
+        Labels::new(dataset, pack),
+        Locale::EnUs,
+        &FacetSymbols::collect(dataset),
+    )
 }
 
 /// English cell context of `dataset`.

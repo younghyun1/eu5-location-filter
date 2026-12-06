@@ -1,0 +1,116 @@
+//! Locale changes with language packs: what is relabelled, and when.
+
+use super::fixture::{LAND, app, korean_pack};
+use crate::AppError;
+use crate::app::context::Platform;
+use crate::app::handoff::Handoff;
+use crate::app::i18n::Locale;
+use crate::app::message::{GridMessage, LoadMessage, Message, SelectionSource, SettingsMessage};
+use crate::app::state::App;
+use crate::app::update::update;
+use crate::app::view_model::{FacetId, FacetOptions, OptionList, build_detail};
+use crate::lang_pack::{GameLanguage, Labels};
+
+/// Sends one message and drops its task.
+fn send(app: &mut App, message: Message) {
+    let _task = update(app, message);
+}
+
+/// Language of the game text shown.
+fn active(app: &App) -> Option<GameLanguage> {
+    app.data().map(|data| data.engine.active_language())
+}
+
+/// Labels of a list in display order.
+fn labels(list: &OptionList) -> Vec<String> {
+    (0..list.len())
+        .filter_map(|index| u32::try_from(index).ok())
+        .map(|index| list.label(index).to_owned())
+        .collect()
+}
+
+/// Puts the application in ko-KR with the Korean fixture pack installed, as after its pack
+/// load. The locale is set directly, because a locale message would start a real pack load.
+pub(super) fn enter_korean(app: &mut App) -> Result<(), AppError> {
+    app.locale = Locale::KoKr;
+    app.direction = Locale::KoKr.direction();
+    app.packs.pending_language = Some(GameLanguage::Korean);
+    send(
+        app,
+        Message::Load(LoadMessage::LanguagePackValidated {
+            language: GameLanguage::Korean,
+            result: Ok(Handoff::new(korean_pack()?)),
+        }),
+    );
+    Ok(())
+}
+
+fn missing_data() -> AppError {
+    AppError::InvalidData("no dataset is installed".to_owned())
+}
+
+#[test]
+fn leaving_a_pack_language_relabels_everything_in_english() -> Result<(), AppError> {
+    let mut app = app(Platform::Desktop)?;
+    send(
+        &mut app,
+        Message::Grid(GridMessage::Select {
+            id: LAND,
+            source: SelectionSource::Pointer,
+        }),
+    );
+    enter_korean(&mut app)?;
+    assert_eq!(active(&app), Some(GameLanguage::Korean));
+    let topography = app
+        .data()
+        .map(|data| labels(data.options.get(FacetId::Topography)));
+    assert!(topography.is_some_and(|labels| labels.iter().any(|label| label.contains("평원"))));
+    let name = app.detail.as_ref().map(|detail| detail.name.as_str());
+    assert_eq!(name, Some("스톡홀름"));
+
+    send(
+        &mut app,
+        Message::Settings(SettingsMessage::Locale(Locale::EnUs)),
+    );
+    assert_eq!(app.locale, Locale::EnUs);
+    assert_eq!(active(&app), Some(GameLanguage::English));
+    let Some(data) = app.data() else {
+        return Err(missing_data());
+    };
+    let english = Labels::new(&data.dataset, None);
+    let fresh = FacetOptions::build(english, Locale::EnUs, &data.facet_symbols);
+    for facet in FacetId::ALL {
+        let shown = data.options.get(facet);
+        assert_eq!(labels(shown), labels(fresh.get(facet)), "{facet:?}");
+    }
+    // Each group lists every option of its rebuilt list again.
+    for group in &app.facets {
+        let options = data.options.get(group.facet);
+        assert_eq!(group.visible.len(), options.len(), "{:?}", group.facet);
+    }
+    assert_eq!(app.detail, build_detail(english, Locale::EnUs, LAND));
+    Ok(())
+}
+
+#[test]
+fn a_locale_change_relabels_at_once_while_its_pack_is_loading() -> Result<(), AppError> {
+    let mut app = app(Platform::Desktop)?;
+    // The pack counts as already requested, so the locale message starts no loader thread.
+    app.packs.pending_language = Some(GameLanguage::Korean);
+    send(
+        &mut app,
+        Message::Settings(SettingsMessage::Locale(Locale::KoKr)),
+    );
+    assert_eq!(app.locale, Locale::KoKr);
+    assert_eq!(active(&app), Some(GameLanguage::English));
+    let Some(data) = app.data() else {
+        return Err(missing_data());
+    };
+    let korean = FacetOptions::build(data.engine.labels(), Locale::KoKr, &data.facet_symbols);
+    let english = FacetOptions::build(data.engine.labels(), Locale::EnUs, &data.facet_symbols);
+    // The catalog labels are already Korean although the game text is still English.
+    let kinds = labels(data.options.get(FacetId::Kind));
+    assert_eq!(kinds, labels(korean.get(FacetId::Kind)));
+    assert_ne!(kinds, labels(english.get(FacetId::Kind)));
+    Ok(())
+}

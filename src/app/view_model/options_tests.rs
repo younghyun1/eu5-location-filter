@@ -1,9 +1,9 @@
 //! Option list building, key lookup and folded option search.
 
-use super::options::test_data::{HILLS, KOURIM, WHEAT, dataset, english_options, korean_pack};
+use super::options::test_data::{
+    HILLS, KOURIM, WHEAT, dataset, english_options, korean_pack, options_with,
+};
 use super::{FacetId, FacetOption, FacetOptions, OptionList, OptionValue};
-use crate::app::i18n::Locale;
-use crate::lang_pack::Labels;
 use crate::model::{LocationKind, SymbolId};
 
 fn labels_of(list: &OptionList) -> Vec<&str> {
@@ -276,7 +276,7 @@ fn the_active_game_language_labels_the_options() {
     let pack = korean_pack(&data);
     assert!(pack.is_some(), "the synthetic pack must validate");
     let Some(pack) = pack else { return };
-    let options = FacetOptions::build(Labels::new(&data, Some(&pack)), Locale::EnUs);
+    let options = options_with(&data, Some(&pack));
     let list = options.get(FacetId::Topography);
     assert_eq!(labels_of(list), ["mountains", "ocean", "언덕 [hills]"]);
     assert_eq!(search(list, "언덕"), [2]);

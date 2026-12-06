@@ -14,11 +14,23 @@ use crate::app::message::Message;
 use crate::app::state::{App, Notice, PackFailure, Phase};
 use crate::lang_pack::{GameLanguage, ValidatedLanguagePack};
 
-/// Requests the font pack and game language pack the current locale needs.
-pub(super) fn request_packs(app: &mut App) -> Task<Message> {
+/// Whether a pack request rebuilt everything that shows game text: the option lists, the
+/// results and the detail. A caller that is about to rebuild the option lists and the detail
+/// for another reason, such as a new locale, must not build them a second time.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GameText {
+    /// Nothing was rebuilt.
+    Kept,
+    /// A pack was dropped, so everything was rebuilt with English game text.
+    Rebuilt,
+}
+
+/// Requests the font pack and game language pack the current locale needs, and reports
+/// whether doing so already rebuilt the game text.
+pub(super) fn request_packs(app: &mut App) -> (Task<Message>, GameText) {
     let font = request_font(app);
-    let language = request_language(app);
-    Task::batch([font, language])
+    let (language, text) = request_language(app);
+    (Task::batch([font, language]), text)
 }
 
 /// Requests the locale's script font once; fonts cannot be unloaded, so a loaded pack stays.
@@ -40,31 +52,29 @@ fn request_font(app: &mut App) -> Task<Message> {
 
 /// Switches game text to the locale's language: English drops any pack at once, another
 /// language is requested unless it is already active, loading, or failed permanently.
-fn request_language(app: &mut App) -> Task<Message> {
+fn request_language(app: &mut App) -> (Task<Message>, GameText) {
     let wanted = app.locale.game_language();
     let (active, dataset) = match app.data() {
         Some(data) => (data.engine.active_language(), Arc::clone(&data.dataset)),
-        None => return Task::none(),
+        None => return (Task::none(), GameText::Kept),
     };
     if wanted == active {
-        return Task::none();
+        return (Task::none(), GameText::Kept);
     }
     if wanted.is_embedded() {
-        revert_to_english(app);
-        return Task::none();
+        return (Task::none(), revert_to_english(app));
     }
     if app.packs.pending_language == Some(wanted) {
-        return Task::none();
+        return (Task::none(), GameText::Kept);
     }
     match app.packs.language_failure(wanted) {
         Some(PackFailure::Permanent | PackFailure::Mismatch) => {
-            revert_to_english(app);
-            return Task::none();
+            return (Task::none(), revert_to_english(app));
         }
         Some(PackFailure::Retryable) | None => {}
     }
     app.packs.pending_language = Some(wanted);
-    load::language_pack(wanted, &dataset)
+    (load::language_pack(wanted, &dataset), GameText::Kept)
 }
 
 /// Browser: validates fetched pack bytes inside update and installs the pack.
@@ -170,7 +180,8 @@ fn failed(app: &mut App, language: GameLanguage, error: &AppError) {
         PackFailure::Mismatch => Notice::LanguagePackMismatch,
         PackFailure::Retryable | PackFailure::Permanent => Notice::LanguagePack,
     });
-    revert_to_english(app);
+    // Nothing follows that would rebuild the game text again, so the outcome is not needed.
+    let _rebuilt = revert_to_english(app);
 }
 
 /// Classifies a pack failure: another build's pack, a network or I/O failure worth retrying,
@@ -185,13 +196,17 @@ pub(super) fn failure_kind(error: &AppError) -> PackFailure {
     }
 }
 
-/// Drops an installed pack so game text is English again.
-fn revert_to_english(app: &mut App) {
+/// Drops an installed pack so game text is English again, and reports whether one was
+/// installed, in which case everything that shows game text was rebuilt.
+fn revert_to_english(app: &mut App) -> GameText {
     let dropped = match &mut app.phase {
         Phase::Ready(data) => data.engine.drop_language_pack().is_some(),
         Phase::AwaitingPaint | Phase::Loading(_) | Phase::Failed(_) => false,
     };
     if dropped {
         after_language_change(app);
+        GameText::Rebuilt
+    } else {
+        GameText::Kept
     }
 }

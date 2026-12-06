@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::app::i18n::Locale;
 use crate::app::load::LoadedData;
-use crate::app::view_model::{FacetOptions, SortState};
+use crate::app::view_model::{FacetOptions, FacetSymbols, SortState};
 use crate::filter::{FilterEngine, FilterSet};
 use crate::model::{Dataset, LocationId};
 
@@ -20,6 +20,9 @@ pub(crate) struct DataState {
     /// Changes whenever `results` is replaced (filter, search, sort or game language), which
     /// tells the grid to leave its old scroll position.
     pub(crate) results_revision: u64,
+    /// Distinct symbols per dataset facet, read from the records once so a locale or game
+    /// language change rebuilds the option lists without scanning the records again.
+    pub(crate) facet_symbols: FacetSymbols,
     /// Checklist option lists with labels folded for the active game language.
     pub(crate) options: FacetOptions,
 }
@@ -34,13 +37,15 @@ impl DataState {
         sort: SortState,
     ) -> Self {
         let LoadedData { dataset, engine } = data;
-        let options = FacetOptions::build(engine.labels(), locale);
+        let facet_symbols = FacetSymbols::collect(&dataset);
+        let options = FacetOptions::build(engine.labels(), locale, &facet_symbols);
         let results = engine.apply(filters, sort.field, sort.ascending);
         Self {
             dataset,
             engine,
             results,
             results_revision: 0,
+            facet_symbols,
             options,
         }
     }

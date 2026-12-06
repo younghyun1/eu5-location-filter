@@ -34,7 +34,7 @@ pub(crate) use facets::{FacetId, RailSection};
 pub(crate) use options::FacetOption;
 #[cfg(test)]
 pub(crate) use options::test_data::{dataset as test_dataset, english_context as test_context};
-pub(crate) use options::{FacetOptions, OptionList, OptionValue};
+pub(crate) use options::{FacetOptions, FacetSymbols, OptionList, OptionValue};
 pub(crate) use ranges::{Bound, RangeField};
 #[cfg(test)]
 pub(crate) use row::CellTone;

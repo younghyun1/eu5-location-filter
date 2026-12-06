@@ -8,6 +8,7 @@ use crate::app::i18n::{Locale, Text};
 use crate::app::load::{LoadedData, prepare};
 use crate::app::state::{App, LaunchPaths, LoadProgress, Phase};
 use crate::app::theme::PALETTE_DARK;
+use crate::lang_pack::{GameLanguage, ValidatedLanguagePack, validate_pack};
 use crate::model::{
     Dataset, EU5_APP_ID, FORMAT_VERSION, Hierarchy, LocationId, LocationKind, LocationRecord,
     MapColor, RiverWidthMetadata, StoredDataset, SymbolId,
@@ -19,6 +20,8 @@ pub(super) const LAND: LocationId = LocationId(0);
 pub(super) const SEA: LocationId = LocationId(1);
 /// Impassable location `alps`.
 pub(super) const PEAKS: LocationId = LocationId(2);
+/// Symbol of `plains`, the topography of the land location.
+pub(super) const PLAINS: SymbolId = SymbolId(6);
 
 /// Dictionary: keys and names of the three locations, then terrain and hierarchy symbols.
 const DICTIONARY: [&str; 11] = [
@@ -100,6 +103,18 @@ pub(super) fn dataset() -> Dataset {
         by_color,
         localized: HashMap::new(),
     }
+}
+
+/// A validated Korean pack for `dataset` that names Stockholm and labels `plains`.
+pub(super) fn korean_pack() -> Result<ValidatedLanguagePack, AppError> {
+    let dataset = dataset();
+    let pack = crate::filter::test_fixture::pack_with(
+        &dataset,
+        GameLanguage::Korean,
+        &[Some("스톡홀름")],
+        &[(PLAINS, "평원")],
+    );
+    validate_pack(pack, &dataset, GameLanguage::Korean)
 }
 
 /// Prepared dataset and engine.

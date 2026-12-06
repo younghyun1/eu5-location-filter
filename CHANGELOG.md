@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Build the option lists once instead of twice when a locale change leaves a language pack, and read the symbols each facet uses from the records once per dataset instead of at every build. In a development build a locale change went from 45.0 ms to 26.9 ms, and from 92.3 ms to 29.1 ms when it leaves a pack language.
 - Find the selected location of a shared link with one pass over the records instead of sorting all 28,573 location keys at every start, which cut installing the dataset from 68.5 ms to 44.0 ms in a development build.
 - Measure the width of a right-to-left label once while it stays on screen instead of on every draw, which cut the Arabic draw pass from 1.59 ms to 0.17 ms in a development build.
 - Scope Tab, Shift+Tab and F6 to the loading and error cards while their veil covers the window, and open no menu, dialog or drawer beneath it.

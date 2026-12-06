@@ -107,7 +107,8 @@ fn finished(
             Some(data) => {
                 app.install_data(data);
                 let view = host::apply_pending_view_state(app);
-                let packs = packs::request_packs(app);
+                // The option lists were built a moment ago and no pack is installed yet.
+                let (packs, _text) = packs::request_packs(app);
                 Task::batch([view, packs])
             }
             // Only an install empties the slot, and an install also ends the load. An empty

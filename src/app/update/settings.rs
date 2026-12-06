@@ -5,7 +5,7 @@ use iced::Task;
 use iced::time::Instant;
 
 use super::filters::{rebuild_detail, rebuild_options};
-use super::packs::request_packs;
+use super::packs::{GameText, request_packs};
 use crate::app::i18n::Locale;
 use crate::app::message::{Message, SettingsMessage};
 use crate::app::state::{App, drawer_animation};
@@ -42,13 +42,20 @@ fn apply_desktop_palette(app: &mut App) {
 /// Applies a locale: direction, catalog text, option labels, and the game language and font
 /// pack it needs (each requested at most once, never refetching a permanent failure).
 pub(super) fn set_locale(app: &mut App, locale: Locale) -> Task<Message> {
-    if locale != app.locale {
+    let changed = locale != app.locale;
+    if changed {
         app.locale = locale;
         app.direction = locale.direction();
+    }
+    let (task, text) = request_packs(app);
+    // Catalog labels follow the locale at once, also while its language pack is still
+    // loading. Leaving a pack language has just rebuilt them with English game text for the
+    // new locale, and building every option list is the costly part of a locale change.
+    if changed && text == GameText::Kept {
         rebuild_options(app);
         rebuild_detail(app);
     }
-    request_packs(app)
+    task
 }
 
 /// Starts a fade to a new palette, or applies it at once with reduced motion. A repeat of the

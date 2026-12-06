@@ -4,5 +4,6 @@ mod filters;
 mod fixture;
 mod host;
 mod load;
+mod packs;
 mod panes;
 mod veil;

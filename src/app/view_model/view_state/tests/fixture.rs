@@ -6,7 +6,7 @@ use crate::app::i18n::Locale;
 use crate::app::view_model::view_state::{
     ResolvedView, ViewSnapshot, decode, encode_into, resolve,
 };
-use crate::app::view_model::{FacetOptions, SortState};
+use crate::app::view_model::{FacetOptions, FacetSymbols, SortState};
 use crate::filter::FilterSet;
 use crate::lang_pack::Labels;
 use crate::model::{
@@ -161,7 +161,11 @@ impl Loaded {
     /// Builds the option lists of the fixture.
     pub(super) fn new() -> Self {
         let dataset = dataset();
-        let options = FacetOptions::build(Labels::new(&dataset, None), Locale::EnUs);
+        let options = FacetOptions::build(
+            Labels::new(&dataset, None),
+            Locale::EnUs,
+            &FacetSymbols::collect(&dataset),
+        );
         Self { dataset, options }
     }
 

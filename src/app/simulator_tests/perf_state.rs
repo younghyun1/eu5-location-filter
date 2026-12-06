@@ -20,7 +20,7 @@ use crate::app::state::App;
 use crate::app::theme::PALETTE_DARK;
 use crate::app::update::update;
 use crate::app::view_model::view_state::{decode, resolve};
-use crate::app::view_model::{FacetId, FacetOptions};
+use crate::app::view_model::{FacetId, FacetOptions, FacetSymbols};
 use crate::lang_pack::GameLanguage;
 
 /// Samples of the phases that decode the bundles or a language pack first.
@@ -87,18 +87,25 @@ fn installs() -> Result<(), AppError> {
     Ok(())
 }
 
-/// Building every option list, which each locale and game-language change repeats.
+/// Collecting the symbols each facet uses, once per dataset, and building every option list
+/// from them, which each locale and game-language change repeats.
 fn option_builds(app: &App) -> Result<(), AppError> {
     let Some(data) = app.data() else {
         return Err(missing_data());
     };
+    let mut collects = Vec::with_capacity(SAMPLES);
     let mut samples = Vec::with_capacity(SAMPLES);
     for _ in 0..SAMPLES {
         let started = Instant::now();
-        let options = FacetOptions::build(data.engine.labels(), Locale::EnUs);
+        let symbols = FacetSymbols::collect(&data.dataset);
+        collects.push(started.elapsed());
+        drop(black_box(symbols));
+        let started = Instant::now();
+        let options = FacetOptions::build(data.engine.labels(), Locale::EnUs, &data.facet_symbols);
         samples.push(started.elapsed());
         drop(black_box(options));
     }
+    summary("collect the symbols of every facet", collects);
     summary("build every option list", samples);
     Ok(())
 }
