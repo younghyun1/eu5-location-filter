@@ -36,7 +36,9 @@ pub(crate) struct HostState {
     pub(crate) connected: bool,
     /// Last canonical view-state string sent to the host, compared before each report.
     pub(crate) last_reported: Option<String>,
-    /// View-state string received before the dataset and option lists were ready.
+    /// View-state string from the host that waits to be applied: until the dataset is ready
+    /// and, while the locale's language pack is loading, until that pack is installed or has
+    /// failed. Nothing is reported while it waits.
     pub(crate) pending_view_state: Option<String>,
     /// Last bounds of the header search slot reported by the `Anchor` widget; browser only.
     pub(crate) search_anchor: Option<iced::Rectangle>,

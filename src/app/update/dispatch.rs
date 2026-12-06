@@ -6,9 +6,10 @@ use super::{filters, host, keyboard, load, panes, settings, surfaces, table};
 use crate::app::message::{HostMessage, Message};
 use crate::app::state::App;
 
-/// Applies one message and returns its follow-up task. After every message the canonical
-/// view-state string is reported to the browser host if it changed and reporting is enabled,
-/// and in the browser the host page's search field is placed over the header search slot.
+/// Applies one message and returns its follow-up task. After every message a view state the
+/// host queued is applied if the message made that possible, the canonical view-state string
+/// is reported to the browser host if it changed and reporting is enabled, and in the browser
+/// the host page's search field is placed over the header search slot.
 pub(crate) fn update(app: &mut App, message: Message) -> Task<Message> {
     let task = match message {
         Message::Filter(message) => filters::filter(app, message),
@@ -24,6 +25,9 @@ pub(crate) fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::WindowResized(size) => panes::resized(app, size),
         Message::Frame(now) => settings::frame(app, now),
     };
+    // One call covers every release: the dataset arriving, the locale's language pack being
+    // installed or failing, and a locale change that no longer needs that pack.
+    host::apply_pending_view_state(app);
     host::report_view_state(app);
     #[cfg(all(feature = "web", target_family = "wasm"))]
     host::sync_search_overlay(app);

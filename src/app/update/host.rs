@@ -12,8 +12,8 @@ use crate::app::state::{App, Phase};
 use crate::app::view_model::view_state::{ViewSnapshot, decode, encode_into, resolve};
 
 /// Applies drained host values: locale (with language and font pack loads), reduced motion,
-/// palette (as a fade target), connection, and a view state, which is applied now when the
-/// dataset and option lists are ready or kept in `HostState::pending_view_state` otherwise.
+/// palette (as a fade target), connection, and a view state, which is queued in
+/// `HostState::pending_view_state` and applied as soon as `apply_pending_view_state` allows.
 ///
 /// The order matches the host script's export order (locale, motion, view state, palette),
 /// and `connected` is applied last, so a deep link is queued before reporting can start.
@@ -26,7 +26,7 @@ pub(crate) fn apply_host_snapshot(app: &mut App, snapshot: HostSnapshot) -> Task
         connected,
         search_text,
     } = snapshot;
-    let mut tasks = Vec::with_capacity(3);
+    let mut tasks = Vec::with_capacity(2);
     if let Some(locale) = locale {
         tasks.push(set_locale(app, locale));
     }
@@ -35,7 +35,9 @@ pub(crate) fn apply_host_snapshot(app: &mut App, snapshot: HostSnapshot) -> Task
     }
     if let Some(text) = view_state {
         app.host.pending_view_state = Some(text);
-        tasks.push(apply_pending_view_state(app));
+        // Tried here as well as after the message, so that when nothing holds the view state
+        // back, the search typed in the same drain is applied on top of it below.
+        apply_pending_view_state(app);
     }
     // Typed after any view state in the same drain, so it is the newer search.
     if let Some(text) = search_text {
@@ -60,20 +62,38 @@ pub(super) fn search_anchor(app: &mut App, bounds: Rectangle) -> Task<Message> {
     Task::none()
 }
 
-/// Decodes and resolves the pending view state once data is ready, replacing the whole filter,
-/// sort and selection state and resetting the rail fields to match.
-pub(super) fn apply_pending_view_state(app: &mut App) -> Task<Message> {
+/// Decodes and resolves the queued view state as soon as it can be applied in full, replacing
+/// the whole filter, sort and selection state and resetting the rail fields to match.
+///
+/// The string stays queued until the dataset is ready and, while the language pack of the
+/// locale is loading, until that pack is installed or has failed. A search written in the
+/// locale's language matches nothing in the English search text, so applying the string
+/// earlier would empty the results, drop the selected location with them, and report a
+/// string without it, which the parent page then writes over the link.
+///
+/// The dispatcher calls this after every message, so whatever makes the string applicable
+/// (the dataset, a pack result, a locale change) releases it.
+pub(super) fn apply_pending_view_state(app: &mut App) {
+    if app.host.pending_view_state.is_none() {
+        return;
+    }
     // Matching on the field keeps the borrow off `app.host`, which is taken from below.
     let Phase::Ready(data) = &app.phase else {
-        return Task::none();
+        return;
     };
+    // Compared with the language the locale wants now: a pack still marked as loading for a
+    // locale the viewer has left must not hold the string back.
+    let wanted = app.locale.game_language();
+    if app.packs.pending_language == Some(wanted) && data.engine.active_language() != wanted {
+        return;
+    }
     let Some(text) = app.host.pending_view_state.take() else {
-        return Task::none();
+        return;
     };
     let raw = match decode(&text) {
         Ok(raw) => raw,
         // A rejected string leaves the view unchanged; the next report replaces it upstream.
-        Err(_rejected) => return Task::none(),
+        Err(_rejected) => return,
     };
     let resolved = resolve(&raw, &data.options, &data.dataset);
     app.filters = resolved.filters;
@@ -83,7 +103,6 @@ pub(super) fn apply_pending_view_state(app: &mut App) -> Task<Message> {
     // Keeps the resolved selection only if it is in the new results.
     refresh_results(app);
     rebuild_detail(app);
-    Task::none()
 }
 
 /// When reporting is enabled (dataset ready and host connected), encodes the canonical string

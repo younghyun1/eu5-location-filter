@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use iced::Task;
 
-use super::{host, packs};
+use super::packs;
 use crate::AppError;
 use crate::app::handoff::Handoff;
 use crate::app::i18n::Text;
@@ -14,8 +14,8 @@ use crate::app::message::{LoadMessage, Message};
 use crate::app::state::{App, LaunchPaths, LoadFailure, LoadProgress, Phase};
 
 /// Handles loading messages. Stale generations are ignored. A finished load installs the data,
-/// builds options, applies a pending view state, and requests the language and font packs of
-/// the current locale. Pack failures set a notice and record the failure kind.
+/// builds options, and requests the language and font packs of the current locale. Pack
+/// failures set a notice and record the failure kind.
 pub(super) fn load(app: &mut App, message: LoadMessage) -> Task<Message> {
     match message {
         LoadMessage::Painted => start_initial(app),
@@ -106,10 +106,11 @@ fn finished(
         Ok(handoff) => match handoff.take() {
             Some(data) => {
                 app.install_data(data);
-                let view = host::apply_pending_view_state(app);
-                // The option lists were built a moment ago and no pack is installed yet.
+                // The option lists were built a moment ago and no pack is installed yet. The
+                // dispatcher tries a queued view state after this, so the packs are requested
+                // first and the view state can wait for the locale's language pack.
                 let (packs, _text) = packs::request_packs(app);
-                Task::batch([view, packs])
+                packs
             }
             // Only an install empties the slot, and an install also ends the load. An empty
             // slot while a load is running means the data is gone, so the load is shown as
