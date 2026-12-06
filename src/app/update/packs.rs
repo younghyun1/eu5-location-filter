@@ -55,8 +55,8 @@ fn request_font(app: &mut App) -> Task<Message> {
 /// language is requested unless it is already active, loading, or failed permanently.
 fn request_language(app: &mut App) -> (Task<Message>, GameText) {
     let wanted = app.locale.game_language();
-    let (active, dataset) = match app.data() {
-        Some(data) => (data.engine.active_language(), Arc::clone(&data.dataset)),
+    let active = match app.data() {
+        Some(data) => data.engine.active_language(),
         None => return (Task::none(), GameText::Kept),
     };
     if wanted == active {
@@ -74,8 +74,12 @@ fn request_language(app: &mut App) -> (Task<Message>, GameText) {
         }
         Some(PackFailure::Retryable) | None => {}
     }
+    let request = match app.data() {
+        Some(data) => load::language_pack(wanted, &data.engine),
+        None => return (Task::none(), GameText::Kept),
+    };
     app.packs.pending_language = Some(wanted);
-    (load::language_pack(wanted, &dataset), GameText::Kept)
+    (request, GameText::Kept)
 }
 
 /// Browser: validates fetched pack bytes inside update and installs the pack.

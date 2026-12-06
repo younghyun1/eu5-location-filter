@@ -9,9 +9,12 @@
 
 use iced::advanced::widget::operation::{self, Operation, Outcome};
 use iced::time::Duration;
-use iced::{Settings, Size};
+use iced::{Settings, Size, Task};
 use iced_test::core::renderer::Headless;
+use iced_test::futures::futures::StreamExt;
 use iced_test::futures::futures::executor::block_on;
+use iced_test::runtime::Action;
+use iced_test::runtime::task::into_stream;
 use iced_test::runtime::user_interface::{Cache, UserInterface};
 use iced_test::{Error as SimulatorError, Simulator};
 
@@ -178,5 +181,20 @@ impl Kept {
         };
         self.cache = interface.into_cache();
         result
+    }
+
+    /// Runs the widget operations of `task`, such as a focus move, over the current view of
+    /// `app`, as the runtime does once an update has rebuilt the view. Other actions are
+    /// dropped: the tests that use this assert focus, not messages.
+    pub(super) fn run(&mut self, app: &App, task: Task<Message>) {
+        let Some(stream) = into_stream(task) else {
+            return;
+        };
+        let actions: Vec<Action<Message>> = block_on(stream.collect());
+        for action in actions {
+            if let Action::Widget(operation) = action {
+                let _ = self.operate(app, operation);
+            }
+        }
     }
 }

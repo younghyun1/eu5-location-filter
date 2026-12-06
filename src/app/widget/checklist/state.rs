@@ -68,7 +68,7 @@ pub(crate) struct ChecklistState {
     /// Whether the pointer is over the scrollbar lane, for the thumb hover colour.
     pub(crate) lane_hovered: bool,
     /// Row count seen in the previous update, so a list whose rows were replaced returns to
-    /// its top and clamps the active row.
+    /// its top and forgets the active row.
     pub(crate) last_row_count: usize,
     /// Widths of the right-to-left labels on screen, so each is measured once, not per draw.
     pub(crate) widths: WidthMemo,

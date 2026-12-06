@@ -12,6 +12,7 @@ use iced_test::Simulator;
 use super::harness::{Harness, ui_error};
 use crate::AppError;
 use crate::app::context::Platform;
+use crate::app::headless;
 use crate::app::i18n::{FontPack, Locale};
 use crate::app::load::{self, prepare};
 use crate::app::message::{GridMessage, Message, SelectionSource, SettingsMessage};
@@ -41,8 +42,9 @@ fn real_app(locale: Locale, palette: Palette, size: Size) -> Result<Harness, App
 }
 
 fn save(harness: &Harness, directory: &std::path::Path, name: &str) -> Result<(), AppError> {
-    let mut ui: Simulator<'_, Message> =
-        Simulator::with_size(settings(), harness.app.viewport, view(&harness.app));
+    let mut ui: Simulator<'_, Message> = headless::serialized(|| {
+        Simulator::with_size(settings(), harness.app.viewport, view(&harness.app))
+    });
     let snapshot = ui.snapshot(&theme(&harness.app)).map_err(ui_error)?;
     let created = snapshot
         .matches_image(directory.join(name))

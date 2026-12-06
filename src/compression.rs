@@ -14,8 +14,14 @@ pub(crate) fn decoder(compressed: &[u8], max_window: u64) -> Result<impl Read + 
         Ok(decoder) => decoder,
         Err(error) => return Err(AppError::Compression(error.to_string())),
     };
-    // zstd takes the limit as a power of two; rounding down keeps it at or below `max_window`.
-    match decoder.window_log_max(max_window.max(1).ilog2()) {
+    // zstd takes the limit as a power of two. It is rounded up, because a one-shot frame's
+    // window is its content size: rounding a 48 MiB limit down to 32 MiB would refuse a frame
+    // the envelope allows. The caller still stops reading at the envelope's expanded limit.
+    let window_log = max_window
+        .max(1)
+        .checked_next_power_of_two()
+        .map_or(u64::BITS - 1, u64::ilog2);
+    match decoder.window_log_max(window_log) {
         Ok(()) => Ok(decoder),
         Err(error) => Err(AppError::Compression(error.to_string())),
     }

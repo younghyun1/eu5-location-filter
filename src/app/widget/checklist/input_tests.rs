@@ -2,6 +2,7 @@
 //! gesture, focus from presses, rows that were replaced, and toggles without a message.
 
 use iced::advanced::Shell;
+use iced::keyboard::{self, Key, Location, Modifiers, key::Named};
 use iced::mouse::{self, Cursor, ScrollDelta};
 use iced::touch::{self, Finger};
 use iced::{Event, Point, Rectangle};
@@ -156,6 +157,32 @@ fn replaced_rows_return_the_list_to_its_top() {
     );
     let _ = send(&list(60), &mut state, moved_pointer, Some(ROW_3));
     assert!(state.offset.abs() < 1e-3, "{}", state.offset);
+}
+
+#[test]
+fn replaced_rows_forget_the_keyboard_active_option() {
+    let space = Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Named(Named::Space),
+        modified_key: Key::Named(Named::Space),
+        physical_key: keyboard::key::Physical::Code(keyboard::key::Code::Space),
+        location: Location::Standard,
+        modifiers: Modifiers::empty(),
+        text: Some(" ".into()),
+        repeat: false,
+    });
+    let mut state = ChecklistState {
+        focus: Focus::Keyboard,
+        ..ChecklistState::default()
+    };
+    // Scrolled near the end of a long list with the last row active.
+    let _ = send(&list(100), &mut state, wheel(-5_000.0), Some(ROW_3));
+    state.active = Some(99);
+    // The option search leaves sixty rows. Row 59 would be off screen once the list is back
+    // at its top, so Space must act on the first visible row instead.
+    let narrowed = list(60);
+    assert_eq!(send(&narrowed, &mut state, space, None), [Toggled(0, true)]);
+    assert!(state.offset.abs() < 1e-3, "{}", state.offset);
+    assert_eq!(state.active, Some(0));
 }
 
 #[test]

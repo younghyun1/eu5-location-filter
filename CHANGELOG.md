@@ -2,6 +2,15 @@
 
 ## 0.1.0 - Unreleased
 
+- Upgrade every dependency to its newest release: clap 4.6.10, memchr 2.8.4, thiserror 2.0.21, zstd 0.14.5 with libzstd 1.6.0, ruzstd 0.9.1, js-sys and web-sys 0.3.107, wasm-bindgen 0.2.130, wasm-bindgen-futures 0.4.80, and the newest compatible version of every transitive crate. iced stays at 0.14.0, its newest release. The committed bundles decode unchanged, and the index and language packs regenerate byte for byte under libzstd 1.6.0. A site that builds the browser package with its own wasm-bindgen-cli must move it to 0.2.130.
+- Drop the package homepage, which repeated the repository URL and made Cargo warn on every run.
+- Write the index as a one-shot zstd frame, as the packs are, so a reader accepts no window above the 48 MiB index limit instead of the 128 MiB that a streamed level-22 frame declares, and round a window limit that is not a power of two up for the native decoder, so a one-shot frame within its envelope limit is never refused. The committed index is regenerated with the same content in 1,315,084 bytes.
+- Remove the temporary file that a killed write left beside a bundle, pack or font the next time the same file is written, once the process that made it has exited: Linux tells by the process ID, other systems by the file being more than a day old. Only regular files named after that target in its own directory are considered.
+- Build the data core alone (`--no-default-features`) without warnings: the gold and silver check and `memchr` are compiled only with the interface.
+- Lower the dictionary text limit from 32 MiB to 16 MiB, the expanded limit of the location bundle that holds the dictionary, which always refused a larger dictionary first.
+- Move focus to a facet group's fold button when its clear button clears the group and disappears. Focus used to be lost, so Tab started again from the first control.
+- Forget a checklist's keyboard-active option when its option search replaces the rows. It used to be clamped to the new row count while the list returned to its top, so it could sit below the visible rows and Space toggled an option that was not on screen.
+- Validate an embedded language pack on desktop with the dictionary digest the engine keeps, as the browser already does, instead of hashing the whole dataset dictionary again on the worker thread for every pack.
 - Give a pack or font request in the browser a 60 second deadline covering the request and its body. A shared link now waits for the page language's pack, so a request that never settled would have kept the link unapplied and the address reports silent.
 - Open the About links in the default browser on Windows. The opener was `xdg-open` on every system except macOS, so the three links did nothing there.
 - Ignore Ctrl+F while a drawer is still sliding out. The browser's search field is hidden until the slide ends, so the key used to close an open menu and then focus nothing.

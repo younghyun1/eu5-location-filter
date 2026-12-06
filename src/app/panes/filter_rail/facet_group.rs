@@ -105,7 +105,8 @@ fn header<'a>(ctx: ViewContext, ui: &'a FacetUi, count: usize) -> Element<'a, Me
             Icon::Close,
             ctx.t(Text::ChecklistClear),
             Some(Message::Filter(FilterMessage::ClearFacet(facet))),
-        );
+        )
+        .id(ids::facet_clear(facet));
         let pair = inline_row(ctx.direction, vec![selected, clear.into()])
             .spacing(RANGE_GAP)
             .align_y(Vertical::Center);

@@ -27,11 +27,11 @@ const LEVEL: i32 = 22;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Frame {
     /// Streamed compression: the frame header carries no content size and declares the full
-    /// window of the level. The location and index bundles are written this way.
+    /// window of the level. The location bundle is written this way.
     Streamed,
     /// One-shot compression: the header records the content size, so the window never exceeds
-    /// the envelope. Language packs are written this way, which lets a reader refuse any pack
-    /// whose window is larger than the envelope limit.
+    /// the envelope. The index and the language packs are written this way, which lets a
+    /// reader refuse any frame whose window is larger than the envelope limit.
     Sized,
 }
 

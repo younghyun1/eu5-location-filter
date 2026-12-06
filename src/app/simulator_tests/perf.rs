@@ -21,6 +21,7 @@ use super::harness::{Harness, ui_error};
 use super::screens::settings;
 use crate::AppError;
 use crate::app::context::Platform;
+use crate::app::headless;
 use crate::app::i18n::Locale;
 use crate::app::load::prepare;
 use crate::app::message::{FilterMessage, Message};
@@ -62,11 +63,13 @@ fn real_app(locale: Locale) -> Result<Harness, AppError> {
 /// shaped in its real font.
 fn renderer() -> Result<iced::Renderer, AppError> {
     let settings = settings();
-    let created = block_on(<iced::Renderer as Headless>::new(
-        crate::app::theme::SANS,
-        settings.default_text_size,
-        None,
-    ));
+    let created = headless::serialized(|| {
+        block_on(<iced::Renderer as Headless>::new(
+            crate::app::theme::SANS,
+            settings.default_text_size,
+            None,
+        ))
+    });
     let Some(renderer) = created else {
         return Err(AppError::Ui("no headless renderer is available".to_owned()));
     };
@@ -128,8 +131,9 @@ fn measures_interface_phases() -> Result<(), AppError> {
     summary("view() + diff + layout", rebuilds);
 
     // Wheel scrolling over the grid: event handling only, on one built interface.
-    let mut ui: Simulator<'_, Message> =
-        Simulator::with_size(settings(), harness.app.viewport, view(&harness.app));
+    let mut ui: Simulator<'_, Message> = headless::serialized(|| {
+        Simulator::with_size(settings(), harness.app.viewport, view(&harness.app))
+    });
     ui.point_at(OVER_GRID);
     let mut scrolls = Vec::with_capacity(SAMPLES);
     for _ in 0..SAMPLES {
@@ -198,8 +202,9 @@ fn frames(harness: &Harness, renderer: &mut iced::Renderer, locale: &str) -> Res
     summary(&format!("{locale}: draw pass, width memo"), with);
 
     // A full offscreen frame after each scroll step: draw, render and read back.
-    let mut ui: Simulator<'_, Message> =
-        Simulator::with_size(settings(), harness.app.viewport, view(&harness.app));
+    let mut ui: Simulator<'_, Message> = headless::serialized(|| {
+        Simulator::with_size(settings(), harness.app.viewport, view(&harness.app))
+    });
     ui.point_at(OVER_GRID);
     let mut frames = [Vec::with_capacity(31), Vec::with_capacity(31)];
     for index in 0..62 {

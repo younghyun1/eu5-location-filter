@@ -69,6 +69,12 @@ pub(crate) fn facet_fold(facet: FacetId) -> Id {
     Id::from(format!("facet.{}.fold", facet.key()))
 }
 
+/// Clear button of one facet group, shown only while the group has a selection.
+#[must_use]
+pub(crate) fn facet_clear(facet: FacetId) -> Id {
+    Id::from(format!("facet.{}.clear", facet.key()))
+}
+
 /// One bound field of a numeric range.
 #[must_use]
 pub(crate) fn range_field(field: RangeField, bound: Bound) -> Id {

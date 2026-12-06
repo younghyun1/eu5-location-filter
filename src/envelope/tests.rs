@@ -98,6 +98,24 @@ fn limits_apply_before_the_payload_is_read() -> Result<(), AppError> {
 }
 
 #[test]
+fn a_one_shot_frame_decodes_up_to_a_limit_between_powers_of_two() -> Result<(), AppError> {
+    // 48 KiB, like the index's 48 MiB. A one-shot frame's window is its content size, and the
+    // native decoder takes its window limit as a power of two, so a limit rounded down to
+    // 32 KiB would refuse this 40 KB frame although the envelope allows it.
+    let spec = Envelope {
+        max_compressed: 48 * 1024,
+        max_expanded: 48 * 1024,
+        ..envelope(Frame::Sized)
+    };
+    let value: Vec<u8> = (0..10_000_u32)
+        .flat_map(|index| index.wrapping_mul(2_654_435_761).to_le_bytes())
+        .collect();
+    let encoded = spec.encode(&value)?;
+    assert_eq!(spec.decode::<Vec<u8>>(&encoded)?, value);
+    Ok(())
+}
+
+#[test]
 #[ignore = "prints how many bytes bitcode decoding allocates per payload byte"]
 fn measures_decoded_bytes_per_payload_byte() {
     const COUNT: usize = 1_000_000;

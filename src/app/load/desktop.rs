@@ -17,6 +17,7 @@ use crate::app::handoff::Handoff;
 use crate::app::i18n::{FontPack, Text};
 use crate::app::message::{LoadMessage, Message};
 use crate::app::state::LaunchPaths;
+use crate::filter::FilterEngine;
 use crate::lang_pack::{GameLanguage, ValidatedLanguagePack};
 use crate::model::Dataset;
 use crate::{AppError, embedded};
@@ -65,11 +66,13 @@ pub(crate) fn start(launch: &LaunchPaths, generation: u64, force: bool) -> Task<
 
 /// Decodes and validates the embedded pack for `language` on a thread and answers with
 /// `LoadMessage::LanguagePackValidated`; a language without an embedded pack fails with
-/// `InvalidData`.
-pub(crate) fn language_pack(language: GameLanguage, dataset: &Arc<Dataset>) -> Task<Message> {
-    let dataset = Arc::clone(dataset);
+/// `InvalidData`. The thread pairs the pack by the engine's dictionary digest, so it does not
+/// hash the dictionary again.
+pub(crate) fn language_pack(language: GameLanguage, engine: &FilterEngine) -> Task<Message> {
+    let dataset = Arc::clone(engine.dataset());
+    let digest = engine.dictionary_digest();
     on_thread("eu5-language-pack", move || {
-        validate_embedded(language, &dataset)
+        validate_embedded(language, &dataset, digest)
     })
     .map(move |outcome| {
         let result = match outcome {
@@ -95,13 +98,15 @@ pub(crate) fn font_pack(pack: FontPack) -> Task<Message> {
     }
 }
 
-/// Validates the embedded pack bytes of `language` against `dataset`.
+/// Validates the embedded pack bytes of `language` against `dataset`, whose dictionary digest
+/// is `digest`.
 fn validate_embedded(
     language: GameLanguage,
     dataset: &Dataset,
+    digest: u64,
 ) -> Result<ValidatedLanguagePack, AppError> {
     match embedded::language_pack(language) {
-        Some(bytes) => validate_pack_bytes(bytes, dataset, language),
+        Some(bytes) => validate_pack_bytes(bytes, dataset, digest, language),
         None => Err(AppError::InvalidData(format!(
             "no embedded language pack for {}",
             language.code()
@@ -198,11 +203,13 @@ mod tests {
     use crate::app::i18n::Text;
     use crate::app::message::{LoadMessage, Message};
     use crate::filter::test_fixture::fixture;
-    use crate::lang_pack::GameLanguage;
+    use crate::lang_pack::{GameLanguage, dictionary_digest};
 
     #[test]
     fn english_has_no_embedded_pack() {
-        let result = validate_embedded(GameLanguage::English, &fixture());
+        let dataset = fixture();
+        let digest = dictionary_digest(&dataset.stored.dictionary);
+        let result = validate_embedded(GameLanguage::English, &dataset, digest);
         assert!(matches!(result, Err(AppError::InvalidData(_))));
     }
 

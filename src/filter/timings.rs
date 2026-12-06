@@ -3,7 +3,7 @@
 use super::{FilterEngine, FilterSet, FloatRange, SortField};
 use crate::{
     AppError,
-    lang_pack::{GameLanguage, decode_pack, validate_pack},
+    lang_pack::{GameLanguage, decode_pack},
     model::{LocationId, SymbolId},
 };
 use std::{
@@ -210,9 +210,10 @@ fn compares_korean_queries_to_scan() -> Result<(), AppError> {
             "the Korean pack is not embedded in this build".to_owned(),
         ));
     };
-    // The same decode and validation the application runs when the language is selected.
+    // The decode and validation both targets run when the language is selected: the engine
+    // pairs the pack by the dictionary digest it kept, without hashing the dictionary again.
     let started = Instant::now();
-    let pack = validate_pack(decode_pack(bytes)?, engine.dataset(), GameLanguage::Korean)?;
+    let pack = engine.validate_language_pack(decode_pack(bytes)?, GameLanguage::Korean)?;
     eprintln!("Korean decode and validate: {:?}", started.elapsed());
     engine.install_language_pack(pack)?;
     for (name, search) in [
