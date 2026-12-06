@@ -135,7 +135,7 @@ The application imports four plain globals instead of `inline_js`, so `wasm-pack
 | Global | Signature | Behaviour |
 | --- | --- | --- |
 | `cyhdevEu5ReportState` | `(state: string) => void` | Validates length and charset, debounces for 250 ms, drops a repeat of the last posted value, and posts `cyhdev:eu5-state`. Synchronous, never throws, never calls back into WebAssembly. A no-op when standalone. |
-| `cyhdevEu5FetchAsset` | `(path: string, maxBytes: number) => Promise<Uint8Array>` | Fetches one pack relative to the document and resolves its bytes; rejects with an `Error` on any failure. Never calls back into WebAssembly. |
+| `cyhdevEu5FetchAsset` | `(path: string, maxBytes: number) => Promise<Uint8Array>` | Fetches one pack relative to the document and resolves its bytes; rejects with an `Error` on any failure, including a request and body that have not finished within 60 seconds. Never calls back into WebAssembly. |
 | `cyhdevEu5SearchOverlay` | `(visible: boolean, x: number, y: number, width: number, height: number, text: string, placeholder: string, rtl: boolean) => void` | Hides the search field when `visible` is false; otherwise places it, sets its placeholder, accessible label and direction, sets its value unless a composition is in progress, and shows it. Synchronous, never throws, never calls back into WebAssembly. |
 | `cyhdevEu5FocusSearch` | `() => void` | Focuses the search field and selects its text in a microtask, after the current call has returned; does nothing while the field is hidden. Never throws. |
 
