@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use fontcull_read_fonts::tables::cmap::{CmapIterLimits, CmapSubtable, EncodingRecord, PlatformId};
+use fontcull_read_fonts::tables::cmap::{
+    Cmap4, CmapIterLimits, CmapSubtable, EncodingRecord, PlatformId,
+};
 use fontcull_read_fonts::tables::name::{NameId, NameRecord};
 use fontcull_read_fonts::{FontRef, ReadError, TableProvider};
 
@@ -14,6 +16,17 @@ const WINDOWS_UNICODE_BMP: u16 = 1;
 /// Windows encoding of a `cmap` subtable that covers the whole Unicode repertoire.
 const WINDOWS_UNICODE_FULL: u16 = 10;
 
+/// Unicode encoding of a `cmap` subtable that holds only variation sequences (format 14).
+const UNICODE_VARIATION_SEQUENCES: u16 = 5;
+
+/// One past U+10FFFF, the last Unicode scalar value; no code from here on is a character.
+const UNICODE_END: u32 = 0x11_0000;
+
+/// The last code a format 4 subtable can contribute. The table's final segment names U+FFFF only
+/// to end the table, and some fonts give that segment a range offset of 0xFFFF, which read
+/// through the glyph array maps the noncharacter to whatever bytes lie there.
+const FORMAT_4_LAST_CODE: u32 = 0xFFFE;
+
 /// How the encoding of a `cmap` subtable relates to Unicode, before its format is read.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Encoding {
@@ -21,13 +34,18 @@ enum Encoding {
     Unicode,
     /// Unicode only in the 32-bit formats 12 and 13, which this encoding is defined for.
     UnicodeIfWide,
-    /// A legacy character set, never read.
+    /// No Unicode coverage (a legacy character set, or variation sequences), never read.
     Other,
 }
 
 fn encoding(record: &EncodingRecord) -> Encoding {
     match record.platform_id() {
-        PlatformId::Unicode => Encoding::Unicode,
+        // Variation sequences only choose among glyphs that another subtable maps, so they add
+        // no coverage, and a damaged one cannot hide any.
+        PlatformId::Unicode => match record.encoding_id() {
+            UNICODE_VARIATION_SEQUENCES => Encoding::Other,
+            _ => Encoding::Unicode,
+        },
         PlatformId::Windows => match record.encoding_id() {
             WINDOWS_UNICODE_BMP => Encoding::Unicode,
             WINDOWS_UNICODE_FULL => Encoding::UnicodeIfWide,
@@ -43,9 +61,10 @@ fn encoding(record: &EncodingRecord) -> Encoding {
 ///
 /// All Unicode `cmap` subtables are merged, so a codepoint counts when any of them maps it. A
 /// real glyph is neither glyph 0, the missing-glyph box, nor a glyph past the count in `maxp`,
-/// which would draw nothing. Format 14 subtables only choose variants of codepoints that another
-/// subtable maps, so they add nothing. A Unicode subtable that cannot be read is an error rather
-/// than silently missing coverage. `label` names the font in errors.
+/// which would draw nothing. Codes past U+10FFFF never count. Variation-sequence subtables (format
+/// 14) only choose variants of codepoints that another subtable maps, so they add nothing and
+/// the Unicode encoding reserved for them is not read. Any other Unicode subtable that cannot be
+/// read is an error rather than silently missing coverage. `label` names the font in errors.
 pub(super) fn font_codepoints(data: &[u8], label: &str) -> Result<BTreeSet<u32>, AppError> {
     let font = match FontRef::from_index(data, 0) {
         Ok(font) => font,
@@ -72,9 +91,10 @@ pub(super) fn font_codepoints(data: &[u8], label: &str) -> Result<BTreeSet<u32>,
         }
     };
     // The limits end a format 12 group at the last glyph and any format 12 or 13 group at the
-    // last Unicode scalar value, so a malformed group cannot walk billions of codepoints.
+    // end of Unicode, so a malformed group cannot walk billions of codepoints. read-fonts ends a
+    // group before `max_char`, so the exclusive bound keeps U+10FFFF.
     let limits = CmapIterLimits {
-        max_char: u32::from(char::MAX),
+        max_char: UNICODE_END,
         glyph_count,
     };
     let mut found = BTreeSet::new();
@@ -108,11 +128,22 @@ pub(super) fn font_codepoints(data: &[u8], label: &str) -> Result<BTreeSet<u32>,
                     }
                 }
             }
-            CmapSubtable::Format4(_)
-            | CmapSubtable::Format6(_)
-            | CmapSubtable::Format10(_)
-            | CmapSubtable::Format12(_)
-            | CmapSubtable::Format13(_) => {
+            CmapSubtable::Format4(table) => add_format_4(table, glyph_count, &mut found),
+            // The read-fonts iterator adds the array index to the start code unchecked, which
+            // overflows for a start code near u32::MAX.
+            CmapSubtable::Format10(table) => {
+                let first = table.start_char_code();
+                for (offset, glyph) in (0_u32..).zip(table.glyph_id_array()) {
+                    let code = match first.checked_add(offset) {
+                        Some(code) if code < UNICODE_END => code,
+                        _ => break,
+                    };
+                    if is_real_glyph(u32::from(glyph.get()), glyph_count) {
+                        found.insert(code);
+                    }
+                }
+            }
+            CmapSubtable::Format6(_) | CmapSubtable::Format12(_) | CmapSubtable::Format13(_) => {
                 for (code, glyph) in subtable.iter_with_limits(limits) {
                     if is_real_glyph(glyph.to_u32(), glyph_count) {
                         found.insert(code);
@@ -135,6 +166,31 @@ pub(super) fn font_codepoints(data: &[u8], label: &str) -> Result<BTreeSet<u32>,
         }
     }
     Ok(found)
+}
+
+/// Adds the codes of a format 4 subtable that map to a real glyph.
+///
+/// Each code goes through the read-fonts lookup, which the subsetter's character map and the
+/// application's text shaper also use, so coverage agrees with what they draw. The read-fonts
+/// iterator is not used: in overlapping segments it resolves a glyph-array code against a
+/// different segment start than the lookup does, so it can report a glyph the lookup never
+/// returns. Segments are walked in table order from the first code no earlier segment named,
+/// which bounds even malformed, overlapping segments at 65,535 lookups.
+fn add_format_4(table: &Cmap4, glyph_count: u32, found: &mut BTreeSet<u32>) {
+    let mut next = 0_u32;
+    for (start, end) in table.start_code().iter().zip(table.end_code()) {
+        let first = next.max(u32::from(start.get()));
+        let last = u32::from(end.get()).min(FORMAT_4_LAST_CODE);
+        for code in first..=last {
+            if table
+                .map_codepoint(code)
+                .is_some_and(|glyph| is_real_glyph(glyph.to_u32(), glyph_count))
+            {
+                found.insert(code);
+            }
+        }
+        next = next.max(last.saturating_add(1));
+    }
 }
 
 /// A parse error at the start of the font named `label`.
