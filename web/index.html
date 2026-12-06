@@ -91,10 +91,13 @@
       const VIEW = /^[A-Za-z0-9_.~*!-]{1,2000}$/;
       const ASSET = /^(?:lang\/[a-z-]{2,16}\.[0-9]{1,20}\.bitcode\.zst|fonts\/[a-z0-9-]{1,48}\.ttf)$/;
       const ASSET_CEILING = 33554432;
-      // One deadline for a pack request and its body. The application applies a shared link only
+      // Deadlines for a pack request and its body. The application applies a shared link only
       // after the page language's pack has loaded or failed, so a request that never settles
-      // must fail instead of keeping the link and the address reports waiting.
-      const ASSET_TIMEOUT_MS = 60000;
+      // must fail instead of keeping the link and the address reports waiting. The idle deadline
+      // restarts with every chunk, so a slow but moving download is not cut off; the overall cap
+      // ends one that trickles forever.
+      const ASSET_IDLE_MS = 20000;
+      const ASSET_TOTAL_MS = 300000;
       const REPORT_DEBOUNCE_MS = 250;
       const ADAPTER_TIMEOUT_MS = 3000;
       const MAX_SEARCH_BYTES = 256;
@@ -127,9 +130,32 @@
         }, REPORT_DEBOUNCE_MS);
       };
 
+      // Aborts a request that makes no progress for ASSET_IDLE_MS or runs past ASSET_TOTAL_MS.
+      // AbortController with timers rather than AbortSignal.timeout, which Safari lacks before 16.
+      const assetDeadline = () => {
+        const controller = new AbortController();
+        const abort = () => controller.abort(new Error("asset request timed out"));
+        const total = setTimeout(abort, ASSET_TOTAL_MS);
+        let idle = setTimeout(abort, ASSET_IDLE_MS);
+        return {
+          signal: controller.signal,
+          progress: () => {
+            clearTimeout(idle);
+            idle = setTimeout(abort, ASSET_IDLE_MS);
+          },
+          // A body read in one piece reports no progress, so only the overall cap applies to it.
+          unobserved: () => clearTimeout(idle),
+          done: () => {
+            clearTimeout(idle);
+            clearTimeout(total);
+          },
+        };
+      };
+
       // Reads the body in chunks so an oversized response is abandoned without buffering it whole.
-      const readCapped = async (response, cap) => {
+      const readCapped = async (response, cap, deadline) => {
         if (response.body === null) {
+          deadline.unobserved();
           const buffer = await response.arrayBuffer();
           if (buffer.byteLength > cap) throw new Error("asset exceeds its size limit");
           return new Uint8Array(buffer);
@@ -140,6 +166,7 @@
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
+          deadline.progress();
           total += value.byteLength;
           if (total > cap) {
             await reader.cancel().catch(() => {});
@@ -160,15 +187,20 @@
         if (typeof path !== "string" || !ASSET.test(path)) throw new Error("asset path rejected");
         if (!Number.isInteger(maxBytes) || maxBytes <= 0) throw new Error("asset size limit rejected");
         const cap = Math.min(maxBytes, ASSET_CEILING);
-        const signal = AbortSignal.timeout(ASSET_TIMEOUT_MS);
-        const response = await fetch(new URL(path, document.baseURI), { mode: "cors", credentials: "omit", signal });
-        if (!response.ok) throw new Error("asset request failed with status " + response.status);
-        const declared = response.headers.get("Content-Length");
-        if (declared !== null) {
-          const length = Number(declared);
-          if (Number.isFinite(length) && length > cap) throw new Error("asset exceeds its size limit");
+        const deadline = assetDeadline();
+        try {
+          const response = await fetch(new URL(path, document.baseURI), { mode: "cors", credentials: "omit", signal: deadline.signal });
+          deadline.progress();
+          if (!response.ok) throw new Error("asset request failed with status " + response.status);
+          const declared = response.headers.get("Content-Length");
+          if (declared !== null) {
+            const length = Number(declared);
+            if (Number.isFinite(length) && length > cap) throw new Error("asset exceeds its size limit");
+          }
+          return await readCapped(response, cap, deadline);
+        } finally {
+          deadline.done();
         }
-        return readCapped(response, cap);
       };
 
       // The canvas has no input-method support, so the global search is a real field placed over

@@ -2,7 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
-- Give a pack or font request in the browser a 60 second deadline covering the request and its body. A shared link now waits for the page language's pack, so a request that never settled would have kept the link unapplied and the address reports silent.
+- Abandon a pack or font request in the browser after 20 seconds without progress, or after 5 minutes in all. A shared link now waits for the page language's pack, so a request that never settled would have kept the link unapplied and the address reports silent; a deadline on progress instead of on the whole transfer still lets a slow link finish a pack, and it works in Safari before version 16, which lacks `AbortSignal.timeout`.
 - Open the About links in the default browser on Windows. The opener was `xdg-open` on every system except macOS, so the three links did nothing there.
 - Ignore Ctrl+F while a drawer is still sliding out. The browser's search field is hidden until the slide ends, so the key used to close an open menu and then focus nothing.
 - Apply the first palette from the host page at once. It used to be mixed in from the built-in dark palette, so a light page drew dark and then half-mixed frames when its first message arrived.
