@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Write the index as a one-shot zstd frame, as the packs are, so a reader accepts no window above the 48 MiB index limit instead of the 128 MiB that a streamed level-22 frame declares, and round a window limit that is not a power of two up for the native decoder, so a one-shot frame within its envelope limit is never refused. The committed index is regenerated with the same content in 1,315,084 bytes.
 - Remove the temporary file that a killed write left beside a bundle, pack or font the next time the same file is written, once the process that made it has exited: Linux tells by the process ID, other systems by the file being more than a day old. Only regular files named after that target in its own directory are considered.
 - Build the data core alone (`--no-default-features`) without warnings: the gold and silver check and `memchr` are compiled only with the interface.
 - Lower the dictionary text limit from 32 MiB to 16 MiB, the expanded limit of the location bundle that holds the dictionary, which always refused a larger dictionary first.

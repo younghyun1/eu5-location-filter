@@ -18,12 +18,14 @@ use crate::replace_file::{check_overwrite, replace_file};
 /// it, so one value serves both.
 const MAX_SIZE: u64 = 48 * 1024 * 1024;
 
+/// Written in one shot, so the frame records its content size and a reader accepts no window
+/// beyond the 48 MiB limit instead of the 128 MiB that a streamed level-22 frame declares.
 const ENVELOPE: Envelope = Envelope {
     magic: b"EU5IDX\0\x01",
     name: "filter index",
     max_compressed: MAX_SIZE,
     max_expanded: MAX_SIZE,
-    frame: Frame::Streamed,
+    frame: Frame::Sized,
 };
 
 /// Encodes a deterministic index payload as one maximum-level zstd frame.
