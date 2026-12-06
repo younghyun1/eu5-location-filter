@@ -318,13 +318,18 @@
       };
 
       const start = async () => {
+        // The module download does not depend on the renderer, so it starts before the probe,
+        // which can wait up to ADAPTER_TIMEOUT_MS for an adapter. init() instantiates from this
+        // response and reports a failed request, so the rejection is only marked handled here.
+        const wasm = fetch(new URL("./pkg/eu5_location_filter_bg.wasm", import.meta.url));
+        wasm.catch(() => {});
         if (!(await hasWebGpu()) && !hasWebGl2()) {
           showError(NO_RENDERER);
           return;
         }
         // 5. The start function hands the event loop to the browser and returns.
         try {
-          await init();
+          await init({ module_or_path: wasm });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           if (!message.includes("Using exceptions for control flow")) {

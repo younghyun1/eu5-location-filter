@@ -117,9 +117,9 @@ The document sets `<meta name="color-scheme" content="light dark">` and leaves t
 
 1. Define `globalThis.cyhdevEu5ReportState` and `globalThis.cyhdevEu5FetchAsset` (below). They must exist before `init()`, because the application may call them during startup.
 2. Register the `message` listener. Until the exports are callable it validates and keeps only the latest valid host message.
-3. Check for a renderer: `navigator.gpu.requestAdapter()` resolving to an adapter within 3 seconds, or else a non-null `getContext("webgl2")` on a detached canvas, whose context is released through `WEBGL_lose_context`. A `navigator.gpu` object alone does not prove an adapter exists.
-4. If neither renderer is available, show `eu5-error` with "This viewer needs WebGPU or WebGL 2, and this browser provides neither." and stop: no `init()`, no ready.
-5. `await init()` from `./pkg/eu5_location_filter.js`. The start function hands the event loop to the browser and returns. A rejection whose message contains "Using exceptions for control flow" counts as success; any other rejection shows "The viewer could not start. Reload the page to try again." and stops.
+3. Request `./pkg/eu5_location_filter_bg.wasm` with `fetch` and, without waiting for it, check for a renderer: `navigator.gpu.requestAdapter()` resolving to an adapter within 3 seconds, or else a non-null `getContext("webgl2")` on a detached canvas, whose context is released through `WEBGL_lose_context`. A `navigator.gpu` object alone does not prove an adapter exists. The download does not depend on the renderer, so it runs during the check instead of after it.
+4. If neither renderer is available, show `eu5-error` with "This viewer needs WebGPU or WebGL 2, and this browser provides neither." and stop: no `init()`, no ready. The module has been requested by then but is never instantiated.
+5. `await init({ module_or_path })` from `./pkg/eu5_location_filter.js` with the pending request of step 3, which the generated glue awaits and instantiates from; a failed request rejects here. The start function hands the event loop to the browser and returns. A rejection whose message contains "Using exceptions for control flow" counts as success; any other rejection shows "The viewer could not start. Reload the page to try again." and stops.
 6. Mark the exports callable and apply the buffered host message, if any.
 7. Unless standalone, post `cyhdev:eu5-ready`.
 
