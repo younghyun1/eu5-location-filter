@@ -1,10 +1,10 @@
-//! Label placement tests: logical sides, right-to-left detection, and anchors that need no
-//! measurement.
+//! Label placement tests: logical sides, right-to-left detection, anchors that need no
+//! measurement, and the memo of the widths that do.
 
 use iced::Color;
 use iced::advanced::text::Alignment;
 
-use super::{Side, Style, anchor, may_be_rtl};
+use super::{Side, Style, WidthMemo, anchor, may_be_rtl, probe};
 use crate::app::theme::MONO;
 use crate::app::view_model::CellAlign;
 
@@ -49,13 +49,59 @@ fn left_to_right_labels_anchor_without_measuring() {
         size: 12.0,
         color: Color::BLACK,
     };
-    let (x, align) = anchor("1,234", Side::Right, 10.0, 110.0, style);
+    let memo = WidthMemo::default();
+    let before = probe::measured();
+    let (x, align) = anchor(&memo, "1,234", Side::Right, 10.0, 110.0, style);
     assert!((x - 110.0).abs() < 1e-3);
     assert_eq!(align, Alignment::Right);
-    let (x, align) = anchor("abc", Side::Center, 10.0, 110.0, style);
+    let (x, align) = anchor(&memo, "abc", Side::Center, 10.0, 110.0, style);
     assert!((x - 60.0).abs() < 1e-3);
     assert_eq!(align, Alignment::Center);
-    let (x, align) = anchor("\u{0644}\u{0627}", Side::Left, 10.0, 110.0, style);
+    let (x, align) = anchor(&memo, "\u{0644}\u{0627}", Side::Left, 10.0, 110.0, style);
     assert!((x - 10.0).abs() < 1e-3);
     assert_eq!(align, Alignment::Default);
+    assert_eq!(probe::measured(), before, "none of these needs a width");
+}
+
+#[test]
+fn a_right_to_left_label_is_measured_once_per_memo() {
+    let style = Style {
+        font: MONO,
+        size: 12.0,
+        color: Color::BLACK,
+    };
+    let label = "\u{0627}\u{0644}\u{0646}\u{0648}\u{0639}";
+    let memo = WidthMemo::default();
+    let before = probe::measured();
+    let first = anchor(&memo, label, Side::Right, 10.0, 110.0, style);
+    let second = anchor(&memo, label, Side::Right, 10.0, 110.0, style);
+    assert_eq!(probe::measured(), before + 1);
+    assert_eq!(first, second);
+    assert_eq!(first.1, Alignment::Default);
+    assert!(
+        first.0 < 110.0,
+        "the label ends at the right edge: {}",
+        first.0
+    );
+
+    // Centring the same label reuses the width; another size or label does not.
+    let _ = anchor(&memo, label, Side::Center, 10.0, 110.0, style);
+    assert_eq!(probe::measured(), before + 1);
+    let larger = Style {
+        size: 16.0,
+        ..style
+    };
+    let _ = anchor(&memo, label, Side::Right, 10.0, 110.0, larger);
+    let _ = anchor(&memo, "\u{0628}\u{0631}", Side::Right, 10.0, 110.0, style);
+    assert_eq!(probe::measured(), before + 3);
+
+    // A new memo knows nothing, and a switched-off memo measures every time.
+    let fresh = WidthMemo::default();
+    let _ = anchor(&fresh, label, Side::Right, 10.0, 110.0, style);
+    assert_eq!(probe::measured(), before + 4);
+    probe::set_bypass(true);
+    let bypassed = anchor(&memo, label, Side::Right, 10.0, 110.0, style);
+    probe::set_bypass(false);
+    assert_eq!(probe::measured(), before + 5);
+    assert_eq!(bypassed, first);
 }

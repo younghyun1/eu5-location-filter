@@ -20,7 +20,7 @@ use crate::app::theme::{Mode, PALETTE_DARK, PALETTE_LIGHT, Palette};
 use crate::app::view::{theme, view};
 
 /// Every embedded face and script pack, so each locale draws with its real font.
-fn settings() -> Settings {
+pub(super) fn settings() -> Settings {
     let mut fonts: Vec<Cow<'static, [u8]>> = load::embedded_faces().map(Cow::Borrowed).collect();
     for pack in FontPack::ALL {
         if let Some(bytes) = load::embedded_pack(pack) {

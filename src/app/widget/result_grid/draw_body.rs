@@ -14,7 +14,7 @@ use crate::app::layout::{
 };
 use crate::app::theme::{MONO, TEXT_BODY, TEXT_META, map_color, sans_for};
 use crate::app::view_model::{CellFont, ColumnId, tone_color, write_cell};
-use crate::app::widget::paint::{self, Side, Style};
+use crate::app::widget::paint::{self, Side, Style, WidthMemo};
 use crate::model::LocationRecord;
 
 /// Widget ground, header ground, zebra, hover and selection grounds, and the selected-row bar.
@@ -74,6 +74,7 @@ pub(super) fn grounds<Message>(
 /// Cell swatches and text, one layer per visible column so text clips on every backend.
 pub(super) fn cells<Message>(
     grid: &ResultGrid<'_, Message>,
+    state: &GridState,
     metrics: &Metrics,
     renderer: &mut iced::Renderer,
     clip: Rectangle,
@@ -117,7 +118,7 @@ pub(super) fn cells<Message>(
                     cell,
                     clip: cell_clip,
                 };
-                draw_cell(grid, renderer, buffer, record, place);
+                draw_cell(grid, &state.widths, renderer, buffer, record, place);
             }
         });
     }
@@ -137,6 +138,7 @@ struct Place {
 /// One cell: the swatch for the colour column, then the text against the cell's logical side.
 fn draw_cell<Message>(
     grid: &ResultGrid<'_, Message>,
+    widths: &WidthMemo,
     renderer: &mut iced::Renderer,
     buffer: &mut String,
     record: &LocationRecord,
@@ -189,5 +191,5 @@ fn draw_cell<Message>(
         ..cell
     };
     let side = Side::of(column.align(), rtl);
-    paint::fill_line(renderer, buffer.as_str(), side, area, style, clip);
+    paint::fill_line(renderer, widths, buffer.as_str(), side, area, style, clip);
 }

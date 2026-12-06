@@ -11,6 +11,7 @@ use iced::touch::Finger;
 
 use crate::app::view_model::ColumnId;
 use crate::app::widget::focus::Focus;
+use crate::app::widget::paint::WidthMemo;
 use crate::model::LocationId;
 
 /// Dominant axis a touch drag locked to after `TOUCH_SLOP`.
@@ -171,6 +172,8 @@ pub(crate) struct GridState {
     /// Reused cell text buffer; `draw` only has shared access to the tree, hence the cell. Use
     /// `try_borrow_mut` and skip the cell on failure rather than panicking.
     pub(crate) buffer: RefCell<String>,
+    /// Widths of the right-to-left labels on screen, so each is measured once, not per draw.
+    pub(crate) widths: WidthMemo,
 }
 
 impl Focusable for GridState {

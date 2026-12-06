@@ -5,7 +5,9 @@
 //! caller's layer. `fill_text` positions text by the anchor its alignment selects, and iced only
 //! relayouts a single right-to-left line for `Alignment::Default` (anchored at its left edge),
 //! so a right-aligned or centred label that may hold a right-to-left run is measured and drawn
-//! with `Default` from the computed left edge. Everything else needs no measurement.
+//! with `Default` from the computed left edge. Measuring shapes the text a second time, so each
+//! widget keeps a `WidthMemo` in its tree state and a label is measured once while it stays on
+//! screen. Everything else needs no measurement.
 
 mod measure;
 #[cfg(test)]
@@ -18,7 +20,9 @@ use iced::{Border, Color, Font, Pixels, Point, Rectangle, Size};
 
 use crate::app::theme::LINE_HEIGHT;
 use crate::app::view_model::CellAlign;
-use measure::measured_width;
+pub(crate) use measure::WidthMemo;
+#[cfg(test)]
+pub(crate) use measure::probe;
 
 /// Screen side a label hugs inside its span.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -135,8 +139,10 @@ fn text<C: AsRef<str>>(
     }
 }
 
-/// Anchor x and alignment that put a label against `side` of `left..right`.
+/// Anchor x and alignment that put a label against `side` of `left..right`. `memo` holds the
+/// widths of the labels that need measuring.
 pub(super) fn anchor(
+    memo: &WidthMemo,
     content: &str,
     side: Side,
     left: f32,
@@ -148,11 +154,11 @@ pub(super) fn anchor(
         Side::Right if !may_be_rtl(content) => (right, Alignment::Right),
         Side::Center if !may_be_rtl(content) => ((left + right) / 2.0, Alignment::Center),
         Side::Right => (
-            right - measured_width(content, style, f32::INFINITY),
+            right - memo.width(content, style, f32::INFINITY),
             Alignment::Default,
         ),
         Side::Center => {
-            let width = measured_width(content, style, f32::INFINITY);
+            let width = memo.width(content, style, f32::INFINITY);
             ((left + right - width) / 2.0, Alignment::Default)
         }
     }
@@ -162,13 +168,14 @@ pub(super) fn anchor(
 /// (which only clips on wgpu; callers also wrap it in a layer).
 pub(super) fn fill_line(
     renderer: &mut iced::Renderer,
+    memo: &WidthMemo,
     content: &str,
     side: Side,
     area: Rectangle,
     style: Style,
     clip: Rectangle,
 ) {
-    let (x, align_x) = anchor(content, side, area.x, area.x + area.width, style);
+    let (x, align_x) = anchor(memo, content, side, area.x, area.x + area.width, style);
     renderer.fill_text(
         text(
             content.to_owned(),
@@ -197,6 +204,7 @@ pub(super) struct Block {
 /// Draws wrapping text centred horizontally in `block`.
 pub(super) fn fill_block(
     renderer: &mut iced::Renderer,
+    memo: &WidthMemo,
     content: &str,
     block: Block,
     style: Style,
@@ -209,7 +217,7 @@ pub(super) fn fill_block(
     } = block;
     let (x, align_x) = if may_be_rtl(content) {
         (
-            center_x - measured_width(content, style, width) / 2.0,
+            center_x - memo.width(content, style, width) / 2.0,
             Alignment::Default,
         )
     } else {

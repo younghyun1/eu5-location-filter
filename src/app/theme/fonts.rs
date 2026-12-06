@@ -68,6 +68,13 @@ pub(crate) fn note_font_registered() {
     let _ = FONT_EPOCH.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Number of font packs registered since start, for anything that remembers a result of
+/// shaping text: a different count means the fonts changed and the result is stale.
+#[must_use]
+pub(crate) fn font_epoch() -> u32 {
+    FONT_EPOCH.load(Ordering::Relaxed)
+}
+
 /// Line height for text that custom widgets draw through the renderer's text cache.
 ///
 /// That cache keys shaped text by content, font and metrics but not by which fonts are loaded,
@@ -77,7 +84,7 @@ pub(crate) fn note_font_registered() {
 /// loads, and the stale entries are trimmed on the next frame.
 #[must_use]
 pub(crate) fn cached_line_height(relative: f32) -> LineHeight {
-    let epoch = FONT_EPOCH.load(Ordering::Relaxed).min(64);
+    let epoch = font_epoch().min(64);
     #[expect(
         clippy::cast_precision_loss,
         reason = "the epoch is at most 64, far inside f32's exact integer range"

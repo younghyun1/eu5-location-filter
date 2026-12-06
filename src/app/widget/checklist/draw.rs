@@ -90,12 +90,12 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
                 if count == 0 {
                     let rect = geometry.row_rect(0, 0.0);
                     let label = (self.empty_text, palette.ink_faint);
-                    self.draw_label(renderer, &geometry, rect, label, lane);
+                    self.draw_label(renderer, state, &geometry, rect, label, lane);
                 }
                 for row in range.start..range.end {
                     let rect = geometry.row_rect(row, offset);
                     let label = (self.model.label(row), palette.ink);
-                    self.draw_label(renderer, &geometry, rect, label, lane);
+                    self.draw_label(renderer, state, &geometry, rect, label, lane);
                 }
             });
         }
@@ -170,6 +170,7 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
     fn draw_label(
         &self,
         renderer: &mut iced::Renderer,
+        state: &ChecklistState,
         geometry: &Geometry,
         row: Rectangle,
         (label, color): (&str, Color),
@@ -193,6 +194,6 @@ impl<Message, M: ChecklistModel> Checklist<'_, Message, M> {
             color,
         };
         let side = Side::of(CellAlign::Start, geometry.rtl);
-        paint::fill_line(renderer, label, side, area, style, row_clip);
+        paint::fill_line(renderer, &state.widths, label, side, area, style, row_clip);
     }
 }

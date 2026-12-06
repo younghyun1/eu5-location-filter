@@ -5,6 +5,7 @@ use iced::advanced::widget::operation::Focusable;
 use iced::touch::Finger;
 
 use crate::app::widget::focus::Focus;
+use crate::app::widget::paint::WidthMemo;
 
 /// The pointer gesture in progress. One value holds it, so a thumb drag and a touch can never
 /// both scroll the list, and a second finger cannot take over the first one's touch.
@@ -69,6 +70,8 @@ pub(crate) struct ChecklistState {
     /// Row count seen in the previous update, so a list whose rows were replaced returns to
     /// its top and clamps the active row.
     pub(crate) last_row_count: usize,
+    /// Widths of the right-to-left labels on screen, so each is measured once, not per draw.
+    pub(crate) widths: WidthMemo,
 }
 
 impl Focusable for ChecklistState {

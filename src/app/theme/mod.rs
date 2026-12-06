@@ -16,7 +16,8 @@ pub(crate) use accent::AccentPreset;
 pub(crate) use constants::*;
 pub(crate) use derived::ThumbState;
 pub(crate) use fonts::{
-    MONO, MONO_MEDIUM, SANS, cached_line_height, font_for_text, note_font_registered, sans_for,
+    MONO, MONO_MEDIUM, SANS, cached_line_height, font_epoch, font_for_text, note_font_registered,
+    sans_for,
 };
 pub(crate) use glyphs::Icon;
 pub(crate) use motion::{PaletteFade, drawer_duration};

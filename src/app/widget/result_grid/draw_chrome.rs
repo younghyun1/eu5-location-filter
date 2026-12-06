@@ -62,7 +62,7 @@ pub(super) fn chrome<Message>(
     }
     thumbs(grid, state, metrics, renderer, clip);
     if metrics.rows == 0 {
-        empty(grid, metrics, renderer, clip);
+        empty(grid, state, metrics, renderer, clip);
     }
 }
 
@@ -163,6 +163,7 @@ fn thumbs<Message>(
 /// Empty-state title and body, centred in the body.
 fn empty<Message>(
     grid: &ResultGrid<'_, Message>,
+    state: &GridState,
     metrics: &Metrics,
     renderer: &mut iced::Renderer,
     clip: Rectangle,
@@ -196,6 +197,7 @@ fn empty<Message>(
         if !grid.empty_title.is_empty() {
             paint::fill_line(
                 renderer,
+                &state.widths,
                 grid.empty_title,
                 Side::Center,
                 title,
@@ -209,7 +211,14 @@ fn empty<Message>(
                 top: title.y + title.height + EMPTY_GAP,
                 width,
             };
-            paint::fill_block(renderer, grid.empty_body, block, body_style, body);
+            paint::fill_block(
+                renderer,
+                &state.widths,
+                grid.empty_body,
+                block,
+                body_style,
+                body,
+            );
         }
     });
 }
