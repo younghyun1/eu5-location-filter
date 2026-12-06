@@ -1,5 +1,6 @@
 //! Language and font pack requests and results. Every request is bounded by the fixed-size
-//! bookkeeping in `PackState`, and a permanent failure is never fetched again in a session.
+//! bookkeeping in `PackState`, and a permanent failure of either kind of pack is never
+//! fetched again in a session.
 
 use std::sync::Arc;
 
@@ -11,7 +12,7 @@ use crate::app::handoff::Handoff;
 use crate::app::i18n::FontPack;
 use crate::app::load;
 use crate::app::message::Message;
-use crate::app::state::{App, Notice, PackFailure, Phase};
+use crate::app::state::{App, FontPackState, Notice, PackFailure, Phase};
 use crate::lang_pack::{GameLanguage, ValidatedLanguagePack};
 
 /// Whether a pack request rebuilt everything that shows game text: the option lists, the
@@ -33,21 +34,21 @@ pub(super) fn request_packs(app: &mut App) -> (Task<Message>, GameText) {
     (Task::batch([font, language]), text)
 }
 
-/// Requests the locale's script font once; fonts cannot be unloaded, so a loaded pack stays.
+/// Requests the locale's script font unless it is registered, loading, or failed for a reason
+/// that would fail again. Fonts cannot be unloaded, so a loaded pack stays.
 fn request_font(app: &mut App) -> Task<Message> {
     let Some(pack) = app.locale.font_pack() else {
         return Task::none();
     };
-    let index = pack.index();
-    let loaded = app.packs.fonts_loaded.get(index).copied().unwrap_or(true);
-    let pending = app.packs.fonts_pending.get(index).copied().unwrap_or(true);
-    if loaded || pending {
-        return Task::none();
+    match app.packs.font(pack) {
+        FontPackState::Idle | FontPackState::Failed(PackFailure::Retryable) => {
+            app.packs.set_font(pack, FontPackState::Pending);
+            load::font_pack(pack)
+        }
+        FontPackState::Pending
+        | FontPackState::Loaded
+        | FontPackState::Failed(PackFailure::Permanent | PackFailure::Mismatch) => Task::none(),
     }
-    if let Some(slot) = app.packs.fonts_pending.get_mut(index) {
-        *slot = true;
-    }
-    load::font_pack(pack)
 }
 
 /// Switches game text to the locale's language: English drops any pack at once, another
@@ -123,27 +124,29 @@ pub(super) fn validated(
     Task::none()
 }
 
-/// Records a font pack result; a failure shows the font notice and lets a later locale
-/// change try again.
+/// Records a font pack result. A failure shows the font notice and is classified like a
+/// language pack failure, so only a network or I/O failure is requested again by a later
+/// locale message; an empty or rejected file would fail the same way every time, and in the
+/// browser every host message asks for the locale's packs.
 pub(super) fn font_loaded(
     app: &mut App,
     pack: FontPack,
     result: Result<(), Arc<AppError>>,
 ) -> Task<Message> {
-    let index = pack.index();
-    if let Some(slot) = app.packs.fonts_pending.get_mut(index) {
-        *slot = false;
-    }
     match result {
         Ok(()) => {
-            if let Some(slot) = app.packs.fonts_loaded.get_mut(index) {
-                *slot = true;
-            }
+            app.packs.set_font(pack, FontPackState::Loaded);
             // Text the grid and checklists already drew without this face must be reshaped.
             crate::app::theme::note_font_registered();
             clear_notice(app, &[Notice::FontPack]);
         }
-        Err(_failure) => app.overlay.notice = Some(Notice::FontPack),
+        // A registered face stays registered whatever a second answer for the same pack says.
+        Err(_late) if app.packs.font(pack) == FontPackState::Loaded => {}
+        Err(error) => {
+            let kind = failure_kind(error.as_ref());
+            app.packs.set_font(pack, FontPackState::Failed(kind));
+            app.overlay.notice = Some(Notice::FontPack);
+        }
     }
     Task::none()
 }

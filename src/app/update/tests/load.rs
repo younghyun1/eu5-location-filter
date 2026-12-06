@@ -8,7 +8,9 @@ use crate::app::context::Platform;
 use crate::app::handoff::Handoff;
 use crate::app::i18n::{FontPack, Locale, Text};
 use crate::app::message::{LoadMessage, Message};
-use crate::app::state::{App, LaunchPaths, LoadProgress, Notice, PackFailure, Phase};
+use crate::app::state::{
+    App, FontPackState, LaunchPaths, LoadProgress, Notice, PackFailure, Phase,
+};
 use crate::app::theme::PALETTE_DARK;
 use crate::app::update::packs::{failure_kind, request_packs};
 use crate::app::update::update;
@@ -211,31 +213,74 @@ fn results_for_a_language_no_longer_wanted_are_dropped() -> Result<(), AppError>
     Ok(())
 }
 
+/// Delivers a font pack result.
+fn font_result(app: &mut App, pack: FontPack, result: Result<(), AppError>) {
+    send(
+        app,
+        LoadMessage::FontPackLoaded {
+            pack,
+            result: result.map_err(Arc::new),
+        },
+    );
+}
+
 #[test]
 fn font_pack_results_update_the_fixed_bookkeeping() -> Result<(), AppError> {
     let mut app = app(Platform::Browser)?;
-    let pack = FontPack::PlexSansKr;
-    if let Some(slot) = app.packs.fonts_pending.get_mut(pack.index()) {
-        *slot = true;
-    }
-    send(
-        &mut app,
-        LoadMessage::FontPackLoaded {
-            pack,
-            result: Err(Arc::new(AppError::Fetch("offline".to_owned()))),
-        },
-    );
+    // Arabic needs a font pack and shows English game text, so asking for its packs starts no
+    // language pack load. Set directly: a locale message would request the font at once.
+    app.locale = Locale::Ar;
+    let pack = FontPack::NotoSansArabic;
+    assert_eq!(app.packs.font(pack), FontPackState::Idle);
+    let _task = request_packs(&mut app);
+    assert_eq!(app.packs.font(pack), FontPackState::Pending);
+
+    // A network failure is worth another attempt on the next locale message.
+    font_result(&mut app, pack, Err(AppError::Fetch("offline".to_owned())));
     assert_eq!(app.overlay.notice, Some(Notice::FontPack));
-    assert_eq!(app.packs.fonts_pending.get(pack.index()), Some(&false));
-    send(
-        &mut app,
-        LoadMessage::FontPackLoaded {
-            pack,
-            result: Ok(()),
-        },
+    assert_eq!(
+        app.packs.font(pack),
+        FontPackState::Failed(PackFailure::Retryable)
     );
-    assert_eq!(app.packs.fonts_loaded.get(pack.index()), Some(&true));
+    let _task = request_packs(&mut app);
+    assert_eq!(app.packs.font(pack), FontPackState::Pending);
+
+    // An empty or rejected file would fail again, so it is not requested a second time and
+    // the notice the viewer dismissed does not come back.
+    font_result(
+        &mut app,
+        pack,
+        Err(AppError::InvalidData("empty".to_owned())),
+    );
+    assert_eq!(
+        app.packs.font(pack),
+        FontPackState::Failed(PackFailure::Permanent)
+    );
+    app.overlay.notice = None;
+    let _task = request_packs(&mut app);
+    assert_eq!(
+        app.packs.font(pack),
+        FontPackState::Failed(PackFailure::Permanent)
+    );
+    assert_eq!(app.overlay.notice, None);
+    Ok(())
+}
+
+#[test]
+fn a_registered_font_pack_stays_loaded() -> Result<(), AppError> {
+    let mut app = app(Platform::Browser)?;
+    app.locale = Locale::Ar;
+    let pack = FontPack::NotoSansArabic;
+    app.overlay.notice = Some(Notice::FontPack);
+    font_result(&mut app, pack, Ok(()));
+    assert_eq!(app.packs.font(pack), FontPackState::Loaded);
     // The font the notice reported has loaded, so the notice goes with it.
+    assert_eq!(app.overlay.notice, None);
+
+    // Neither a second answer nor another request moves a loaded pack.
+    font_result(&mut app, pack, Err(AppError::Fetch("offline".to_owned())));
+    let _task = request_packs(&mut app);
+    assert_eq!(app.packs.font(pack), FontPackState::Loaded);
     assert_eq!(app.overlay.notice, None);
     Ok(())
 }

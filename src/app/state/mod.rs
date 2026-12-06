@@ -15,5 +15,5 @@ pub(crate) use fields::{FieldBuffer, TextFields};
 pub(crate) use overlay::{
     FocusRegion, FocusState, Notice, OverlayState, Surface, drawer_animation,
 };
-pub(crate) use packs::{PackFailure, PackState};
+pub(crate) use packs::{FontPackState, PackFailure, PackState};
 pub(crate) use phase::{LoadFailure, LoadProgress, Phase};

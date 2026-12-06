@@ -2,6 +2,7 @@
 
 ## 0.1.0 - Unreleased
 
+- Stop requesting a font pack again after it failed for a reason that would repeat, such as an empty or rejected file. In the browser every theme, accent or motion change used to fetch it once more and bring the dismissed notice back; a network failure is still retried.
 - Take the language pack or font notice away once the pack it reported loads on a later attempt; it used to stay until dismissed and went on saying that English names were shown.
 - Build the option lists once instead of twice when a locale change leaves a language pack, and read the symbols each facet uses from the records once per dataset instead of at every build. In a development build a locale change went from 45.0 ms to 26.9 ms, and from 92.3 ms to 29.1 ms when it leaves a pack language.
 - Find the selected location of a shared link with one pass over the records instead of sorting all 28,573 location keys at every start, which cut installing the dataset from 68.5 ms to 44.0 ms in a development build.
